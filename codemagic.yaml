@@ -1,0 +1,46 @@
+workflows:
+  ios-unsigned-ipa:
+    name: Build SlotIntel Unsigned IPA
+    instance_type: mac_mini_m2
+    max_build_duration: 30
+    environment:
+      xcode: latest
+    scripts:
+      - name: Install XcodeGen and generate Xcode project
+        script: |
+          set -e
+          brew install xcodegen
+          cd clients/ios
+          xcodegen generate
+      - name: Run Swift Package unit tests
+        script: |
+          set -e
+          cd clients/ios
+          swift test
+      - name: Build unsigned iOS app bundle
+        script: |
+          set -e
+          cd clients/ios
+          xcodebuild \
+            -project SlotIntelIOS.xcodeproj \
+            -scheme SlotIntelApp \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination "generic/platform=iOS" \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            clean build
+      - name: Package SlotIntel-unsigned.ipa
+        script: |
+          set -e
+          cd clients/ios
+          rm -rf ipa_stage SlotIntel-unsigned.ipa
+          mkdir -p ipa_stage/Payload
+          cp -R build/Build/Products/Release-iphoneos/SlotIntel.app ipa_stage/Payload/
+          cd ipa_stage
+          zip -qry ../SlotIntel-unsigned.ipa Payload
+          ls -lh ../SlotIntel-unsigned.ipa
+    artifacts:
+      - clients/ios/SlotIntel-unsigned.ipa
