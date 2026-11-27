@@ -1,0 +1,14 @@
+node_modules/
+*.log
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+packages/*/data/
+clients/windows/bin/
+clients/windows/obj/
+clients/windows.Tests/bin/
+clients/windows.Tests/obj/
+clients/ios/.build/
+clients/ios/SlotIntelIOS.xcodeproj/
+.DS_Store
+Thumbs.db

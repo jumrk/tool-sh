@@ -1,0 +1,57 @@
+name: SlotIntelIOS
+options:
+  bundleIdPrefix: com.slotintel
+  deploymentTarget:
+    iOS: "16.0"
+  xcodeVersion: "15.0"
+
+packages:
+  SlotIntelIOS:
+    path: .
+
+targets:
+  SlotIntelApp:
+    type: application
+    platform: iOS
+    deploymentTarget: "16.0"
+    sources:
+      - path: App
+    info:
+      path: App/Info.plist
+    entitlements:
+      path: SlotIntel.entitlements
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.slotintel.ios
+        PRODUCT_NAME: SlotIntel
+        SWIFT_VERSION: "5.9"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        MARKETING_VERSION: "1.0.0"
+        CURRENT_PROJECT_VERSION: "1"
+    dependencies:
+      - package: SlotIntelIOS
+        product: SlotIntelIOS
+      - target: SlotIntelBroadcastExtension
+        embed: true
+
+  SlotIntelBroadcastExtension:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "16.0"
+    sources:
+      - path: BroadcastExtension
+    info:
+      path: BroadcastExtension/Info.plist
+    entitlements:
+      path: BroadcastExtension/SlotIntelBroadcast.entitlements
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.slotintel.ios.broadcast
+        PRODUCT_NAME: SlotIntelBroadcastExtension
+        SWIFT_VERSION: "5.9"
+        APPLICATION_EXTENSION_API_ONLY: "YES"
+        MARKETING_VERSION: "1.0.0"
+        CURRENT_PROJECT_VERSION: "1"
+    dependencies:
+      - package: SlotIntelIOS
+        product: SlotIntelIOS

@@ -1,0 +1,13 @@
+{
+  "name": "@slot-intel/backtest",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Real-data & realistic RNG out-of-sample backtesting, pre-outcome evaluation, and calibration verification for @slot-intel/core",
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "scripts": {
+    "run": "node src/run-backtest.js",
+    "test": "node --test test/*.test.js"
+  }
+}

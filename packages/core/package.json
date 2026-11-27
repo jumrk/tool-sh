@@ -1,0 +1,17 @@
+{
+  "name": "@slot-intel/core",
+  "version": "1.0.0",
+  "description": "AI Game Analysis, Probability, Statistics, Risk, Recommendation & Continuous Learning Core",
+  "type": "module",
+  "main": "./src/index.js",
+  "exports": {
+    ".": "./src/index.js",
+    "./types": "./src/types.js"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  }
+}

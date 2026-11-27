@@ -1,0 +1,15 @@
+{
+  "name": "@slot-intel/vision",
+  "version": "1.0.0",
+  "description": "Screen capture, game detection, computer vision symbol recognition, OCR, and spin extraction pipeline for slot telemetry.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  }
+}

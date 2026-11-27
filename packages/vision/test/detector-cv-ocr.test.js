@@ -1,0 +1,228 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  GameDetector,
+  SymbolRecognizer,
+  OcrEngine,
+  drawBitmapText,
+} from '../src/index.js';
+import { renderSlotFrame } from './helpers/slot-renderer.js';
+
+describe('GameDetector, SymbolRecognizer, and OcrEngine', () => {
+  it('identifies active games accurately and returns unknown on unrecognized or conflicting frames', () => {
+    const detector = new GameDetector();
+
+    // 1. Visual + title match for Classic Fortune 5x3
+    const classicFrame = renderSlotFrame({ gameId: 'classic-fortune-5x3' });
+    const classicRes = detector.detect(classicFrame, { windowTitle: 'Classic Fortune 5x3 - Browser' });
+    assert.equal(classicRes.recognized, true);
+    assert.equal(classicRes.gameId, 'classic-fortune-5x3');
+    assert.deepEqual(classicRes.layout, { cols: 5, rows: 3 });
+    assert.ok(classicRes.confidence >= 0.85);
+
+    // 2. Visual-only match for PP-Gates (6x5)
+    const gatesFrame = renderSlotFrame({
+      gameId: 'PP-Gates',
+      grid: Array.from({ length: 5 }, () => ['Scatter', 'S1', 'S2', 'S3', 'Wild', 'S4']),
+    });
+    const gatesRes = detector.detect(gatesFrame);
+    assert.equal(gatesRes.recognized, true);
+    assert.equal(gatesRes.gameId, 'PP-Gates');
+    assert.deepEqual(gatesRes.layout, { cols: 6, rows: 5 });
+
+    // 3. Unrecognized blank/random screen must return unknown with low confidence
+    const unknownFrame = {
+      width: 640,
+      height: 360,
+      channels: 4,
+      data: new Uint8Array(640 * 360 * 4).fill(210),
+    };
+    const unknownRes = detector.detect(unknownFrame);
+    assert.equal(unknownRes.recognized, false);
+    assert.equal(unknownRes.gameId, 'unknown');
+    assert.ok(unknownRes.confidence < 0.5);
+
+    // 4. Cross-game conflict: title says PP-Gates but visual frame is PG-Mahjong
+    const mahjongFrame = renderSlotFrame({
+      gameId: 'PG-Mahjong',
+      grid: [
+        ['S1', 'S2', 'Scatter', 'Wild', 'S3'],
+        ['S4', 'S5', 'S6', 'S7', 'S8'],
+        ['S1', 'S2', 'S3', 'S4', 'S5'],
+        ['S6', 'S7', 'S8', 'S1', 'S2'],
+        ['', 'S3', 'S4', 'S5', ''],
+      ],
+    });
+    const conflictRes = detector.detect(mahjongFrame, { windowTitle: 'Gates of Olympus' });
+    assert.equal(conflictRes.recognized, false);
+    assert.equal(conflictRes.gameId, 'unknown');
+
+    // 5. Game metadata (reelLayout, hasBuyFeature, aliases) & roiOverrides
+    const customRois = {
+      reelGrid: { x: 0.22, y: 0.15, width: 0.56, height: 0.62 },
+      betAmount: { x: 0.10, y: 0.88, width: 0.16, height: 0.08 },
+    };
+    const mahjongHintRes = detector.detect(mahjongFrame, {
+      gameHint: 'PG-MahjongWays2',
+      roiOverrides: customRois,
+    });
+    assert.equal(mahjongHintRes.recognized, true);
+    assert.equal(mahjongHintRes.gameId, 'PG-Mahjong');
+    assert.equal(mahjongHintRes.reelLayout, '4-5-5-5-4');
+    assert.equal(mahjongHintRes.hasBuyFeature, false);
+    assert.equal(mahjongHintRes.isCascadingGame, true);
+    assert.equal(mahjongHintRes.roiOverridesApplied, true);
+    assert.deepEqual(mahjongHintRes.rois.reelGrid, customRois.reelGrid);
+    assert.deepEqual(mahjongHintRes.rois.betAmount, customRois.betAmount);
+    assert.equal(gatesRes.reelLayout, '6x5');
+    assert.equal(gatesRes.hasBuyFeature, true);
+    assert.equal(detector.getProfile('JILI-SuperAce').reelLayout, '5x4');
+  });
+
+  it('recognizes Scatter, Wild, Bonus, FreeSpin, and S1..S8 symbols with bounding boxes and rejects blurred grids', () => {
+    const recognizer = new SymbolRecognizer();
+    const expectedGrid = [
+      ['Scatter', 'Wild', 'Bonus', 'FreeSpin', 'S1'],
+      ['S2', 'S3', 'S4', 'S5', 'S6'],
+      ['S7', 'S8', 'Scatter', 'Wild', 'S1'],
+    ];
+
+    const crispFrame = renderSlotFrame({
+      gameId: 'classic-fortune-5x3',
+      grid: expectedGrid,
+    });
+    const detector = new GameDetector();
+    const game = detector.detect(crispFrame, { windowTitle: 'Classic Fortune' });
+
+    const cvRes = recognizer.recognizeGrid(crispFrame, {
+      layout: game.layout,
+      reelGridRoi: game.rois.reelGrid,
+      gameId: game.gameId,
+    });
+
+    assert.equal(cvRes.isBlurred, false);
+    assert.deepEqual(cvRes.reelGrid, expectedGrid);
+    assert.equal(cvRes.counts.scatterCount, 2);
+    assert.equal(cvRes.counts.wildCount, 2);
+    assert.equal(cvRes.counts.bonusCount, 1);
+    assert.equal(cvRes.counts.freeSpinSymbolCount, 1);
+    assert.equal(cvRes.counts.unknownCount, 0);
+    assert.ok(cvRes.meanConfidence >= 0.85, `Expected high confidence, got ${cvRes.meanConfidence}`);
+    assert.equal(cvRes.cells.length, 15);
+    assert.ok(cvRes.cells[0].bbox.width > 20 && cvRes.cells[0].bbox.height > 20);
+
+    // Motion-blurred grid must be flagged as blurred
+    const blurredFrame = renderSlotFrame({
+      gameId: 'classic-fortune-5x3',
+      grid: expectedGrid,
+      blurReels: true,
+      blurRadius: 18,
+    });
+    const blurRes = recognizer.recognizeGrid(blurredFrame, {
+      layout: game.layout,
+      reelGridRoi: game.rois.reelGrid,
+      gameId: game.gameId,
+    });
+    assert.equal(blurRes.isBlurred, true);
+  });
+
+  it('performs pixel-level OCR for currency/numeric fields, dark/light polarity, and fallback', async () => {
+    const ocr = new OcrEngine();
+
+    // Light background + dark digits test
+    const lightFrame = {
+      width: 240,
+      height: 60,
+      channels: 4,
+      data: new Uint8Array(240 * 60 * 4).fill(240),
+    };
+    drawBitmapText(lightFrame, '$1,250.75', 14, 16, { scale: 3, color: [15, 20, 30], spacing: 3 });
+
+    const lightRes = await ocr.recognizeField(
+      lightFrame,
+      { x: 0, y: 0, width: 240, height: 60 },
+      { fieldType: 'balance' }
+    );
+    assert.equal(lightRes.value, 1250.75);
+    assert.ok(lightRes.confidence >= 0.8);
+
+    // FreeSpin counter "8/15"
+    const fsFrame = {
+      width: 140,
+      height: 44,
+      channels: 4,
+      data: new Uint8Array(140 * 44 * 4).fill(20),
+    };
+    drawBitmapText(fsFrame, '8/15', 16, 12, { scale: 2, color: [140, 255, 190], spacing: 2 });
+    const fsRes = await ocr.recognizeField(
+      fsFrame,
+      { x: 0, y: 0, width: 140, height: 44 },
+      { fieldType: 'freeSpinCounter' }
+    );
+    assert.equal(fsRes.rawText, '8/15');
+    assert.equal(fsRes.value, 8);
+
+    // Low-contrast blank ROI returns null and 0 confidence
+    const blankFrame = {
+      width: 100,
+      height: 40,
+      channels: 4,
+      data: new Uint8Array(100 * 40 * 4).fill(50),
+    };
+    const blankRes = await ocr.recognizeField(blankFrame, { x: 0, y: 0, width: 100, height: 40 });
+    assert.equal(blankRes.value, null);
+    assert.equal(blankRes.confidence, 0);
+
+    // Optional Windows OCR fallback when pixel OCR cannot read
+    const fallbackOcr = new OcrEngine({
+      enableWindowsFallback: true,
+      windowsOcrFn: async () => ({ rawText: '99.50', confidence: 0.88 }),
+    });
+    const noiseFrame = {
+      width: 80,
+      height: 30,
+      channels: 4,
+      data: new Uint8Array(80 * 30 * 4).map((_, i) => (i % 4 === 3 ? 255 : (i * 37) % 255)),
+    };
+    const fbRes = await fallbackOcr.recognizeField(noiseFrame, { x: 0, y: 0, width: 80, height: 30 });
+    assert.equal(fbRes.method, 'windows-ocr-fallback');
+    assert.equal(fbRes.value, 99.5);
+  });
+
+  it('extracts Vietnamese and English slot HUD fields from Windows.Media.Ocr lines', () => {
+    const ocr = new OcrEngine();
+
+    // 1. Vietnamese inline HUD with mixed decimals & VN dot-thousands currency
+    const vnLines = [
+      { text: 'Số dư: 14.13', x: 820, y: 650, width: 140, height: 22 },
+      { text: 'Cược: 1.000đ', x: 140, y: 650, width: 130, height: 22 },
+      { text: 'Thắng: 10.000đ', x: 480, y: 650, width: 150, height: 22 },
+      { text: 'Mua hũ 100.000đ', x: 40, y: 260, width: 140, height: 22 },
+      { text: 'Free Spin: 8/15', x: 980, y: 30, width: 140, height: 22 },
+    ];
+    const vnRes = ocr.extractFieldsFromOcrLines(vnLines, 1280, 720);
+    assert.equal(vnRes.values.balance, 14.13);
+    assert.equal(vnRes.values.betAmount, 1000);
+    assert.equal(vnRes.values.winAmount, 10000);
+    assert.equal(vnRes.values.buyFeatureCost, 100000);
+    assert.equal(vnRes.values.freeSpinCounter, 8);
+    assert.ok(vnRes.meanOcrConfidence >= 0.85);
+
+    // 2. English stacked & adjacent HUD labels
+    const enLines = [
+      { text: 'BALANCE', x: 860, y: 635, width: 90, height: 18 },
+      { text: '$10,000.00', x: 855, y: 660, width: 110, height: 22 },
+      { text: 'BET', x: 160, y: 655, width: 45, height: 18 },
+      { text: '1,000', x: 215, y: 655, width: 70, height: 20 },
+      { text: 'TOTAL WIN', x: 500, y: 635, width: 100, height: 18 },
+      { text: '250.50', x: 515, y: 660, width: 75, height: 22 },
+      { text: 'Scatter x3', x: 600, y: 120, width: 95, height: 20 },
+    ];
+    const enRes = ocr.extractFieldsFromOcrLines(enLines, 1280, 720);
+    assert.equal(enRes.values.balance, 10000);
+    assert.equal(enRes.values.betAmount, 1000);
+    assert.equal(enRes.values.winAmount, 250.5);
+    assert.equal(enRes.values.scatterCount, 3);
+    assert.ok(enRes.meanOcrConfidence >= 0.8);
+  });
+});

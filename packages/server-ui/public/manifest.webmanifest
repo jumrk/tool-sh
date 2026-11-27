@@ -1,0 +1,10 @@
+{
+  "name": "Slot Intel — Trợ Lý AI",
+  "short_name": "Slot Intel",
+  "description": "Bảng điều khiển quan sát xác suất & quản trị vốn thời gian thực",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#070b12",
+  "theme_color": "#070b12",
+  "lang": "vi"
+}

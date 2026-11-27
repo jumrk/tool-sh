@@ -1,0 +1,17 @@
+{
+  "name": "@slot-intel/server-ui",
+  "version": "1.0.0",
+  "description": "Real-time HTTP/SSE telemetry server and Vietnamese dashboard UI for Slot Intelligence",
+  "type": "module",
+  "main": "./src/server.js",
+  "exports": {
+    ".": "./src/server.js"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test test/*.test.js"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  }
+}

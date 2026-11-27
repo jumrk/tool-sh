@@ -1,0 +1,14 @@
+{
+  "name": "slot-intel-monorepo",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Observation-only Slot Intelligence & Bankroll Risk Analytics Suite",
+  "scripts": {
+    "test:all": "npm test --prefix packages/core && npm test --prefix packages/vision && npm test --prefix packages/server-ui && npm test --prefix packages/backtest",
+    "start:server": "npm start --prefix packages/server-ui",
+    "backtest": "npm run run --prefix packages/backtest",
+    "test:backtest": "npm test --prefix packages/backtest",
+    "overlay": "powershell -ExecutionPolicy Bypass -File clients/windows/launch-overlay.ps1"
+  }
+}

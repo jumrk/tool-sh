@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Strictly observation-only permissions:
+         - INTERNET for local/LAN @slot-intel/server-ui communication
+         - FOREGROUND_SERVICE_MEDIA_PROJECTION for user-consented screen capture
+         - SYSTEM_ALERT_WINDOW for read-only floating telemetry card
+         NEVER request BIND_ACCESSIBILITY_SERVICE or input-injection permissions. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+
+    <application
+        android:allowBackup="false"
+        android:label="SlotIntel Observer"
+        android:supportsRtl="true"
+        android:usesCleartextTraffic="true">
+
+        <service
+            android:name=".capture.MediaProjectionCaptureService"
+            android:enabled="true"
+            android:exported="false"
+            android:foregroundServiceType="mediaProjection" />
+
+        <service
+            android:name=".overlay.GameOverlayService"
+            android:enabled="true"
+            android:exported="false" />
+    </application>
+
+</manifest>

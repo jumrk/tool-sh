@@ -1,0 +1,295 @@
+{
+  "generatedAt": "2026-11-27T08:17:34.933Z",
+  "mode": "observation-only (strict out-of-sample, zero lookahead)",
+  "invariants": {
+    "preOutcomeLoggingVerified": true,
+    "disjointSplitsVerified": true,
+    "gameIsolationVerified": true
+  },
+  "aggregate": {
+    "totalGames": 3,
+    "totalCalibrationSpins": 1080,
+    "totalEvaluationSpins": 2231,
+    "totalPredictionsLogged": 2231,
+    "winPredictionAccuracy": 0.6428,
+    "scatterPredictionAccuracy": 0.7889,
+    "scatterBrierScore": 0.1675,
+    "hitBrierScore": 0.2304,
+    "calibrationMae": 0.0051,
+    "observedScatterRate": 0.2111,
+    "predictedScatterRate": 0.216,
+    "observedWinRate": 0.3442,
+    "predictedWinRate": 0.3389,
+    "scatterHypothesisChecks": 1856,
+    "scatterFallacyRejectionRate": 1,
+    "strategies": {
+      "AI Risk-Managed": {
+        "sessions": 15,
+        "avgFinalBankroll": 1567.04,
+        "medianFinalBankroll": 1047.38,
+        "avgReturnPct": -5.04,
+        "avgMaxDrawdownPct": 61.14,
+        "avgWagered": 1848.93,
+        "ruinRate": 0,
+        "earlyStopRate": 0.6
+      },
+      "Flat Bet": {
+        "sessions": 15,
+        "avgFinalBankroll": 1222.72,
+        "medianFinalBankroll": 1255.64,
+        "avgReturnPct": -28.09,
+        "avgMaxDrawdownPct": 64.35,
+        "avgWagered": 2696,
+        "ruinRate": 0,
+        "earlyStopRate": 0
+      },
+      "Naive Martingale": {
+        "sessions": 15,
+        "avgFinalBankroll": 7085.96,
+        "medianFinalBankroll": 0,
+        "avgReturnPct": 340.4,
+        "avgMaxDrawdownPct": 96.89,
+        "avgWagered": 7641.83,
+        "ruinRate": 0.8667,
+        "earlyStopRate": 0
+      },
+      "Random Strategy": {
+        "sessions": 15,
+        "avgFinalBankroll": 696.05,
+        "medianFinalBankroll": 0,
+        "avgReturnPct": -57.01,
+        "avgMaxDrawdownPct": 89.48,
+        "avgWagered": 3307.31,
+        "ruinRate": 0.6667,
+        "earlyStopRate": 0
+      }
+    }
+  },
+  "perGame": [
+    {
+      "gameId": "PG-Mahjong",
+      "gameName": "Mahjong Ways 2",
+      "provider": "PG Soft",
+      "theoreticalRtp": 0.9695,
+      "calibrationSessions": 3,
+      "calibrationSpins": 360,
+      "evaluationSessions": 5,
+      "evaluationSpins": 731,
+      "observedEvaluationRtp": 0.5671,
+      "winPredictionAccuracy": 0.6484,
+      "scatterPredictionAccuracy": 0.8098,
+      "scatterBrierScore": 0.1551,
+      "hitBrierScore": 0.2295,
+      "calibrationMae": 0.0048,
+      "observedScatterRate": 0.1902,
+      "predictedScatterRate": 0.1994,
+      "observedWinRate": 0.3365,
+      "predictedWinRate": 0.3361,
+      "coreCalibrationEceWin": 0.0458,
+      "scatterHypothesisChecks": 606,
+      "scatterFallacyRejectionRate": 1,
+      "falseAnomalyRateUnderRng": 0.0743,
+      "recommendationDistribution": {
+        "GIỮ NGUYÊN": 253,
+        "GIẢM CƯỢC": 45,
+        "CÂN NHẮC TĂNG": 0,
+        "KHÔNG NÊN MUA BONUS": 30,
+        "DỪNG PHIÊN": 403
+      },
+      "strategies": {
+        "AI Risk-Managed": {
+          "sessions": 5,
+          "avgFinalBankroll": 758.63,
+          "medianFinalBankroll": 736.2,
+          "avgReturnPct": -49.42,
+          "avgMaxDrawdownPct": 62.01,
+          "avgWagered": 1250,
+          "ruinRate": 0,
+          "earlyStopRate": 1
+        },
+        "Flat Bet": {
+          "sessions": 5,
+          "avgFinalBankroll": 434.2,
+          "medianFinalBankroll": 227.59,
+          "avgReturnPct": -71.05,
+          "avgMaxDrawdownPct": 85.03,
+          "avgWagered": 2462,
+          "ruinRate": 0,
+          "earlyStopRate": 0
+        },
+        "Naive Martingale": {
+          "sessions": 5,
+          "avgFinalBankroll": 0,
+          "medianFinalBankroll": 0,
+          "avgReturnPct": -100,
+          "avgMaxDrawdownPct": 100,
+          "avgWagered": 2279.74,
+          "ruinRate": 1,
+          "earlyStopRate": 0
+        },
+        "Random Strategy": {
+          "sessions": 5,
+          "avgFinalBankroll": 290.77,
+          "medianFinalBankroll": 0,
+          "avgReturnPct": -80.62,
+          "avgMaxDrawdownPct": 93.65,
+          "avgWagered": 2175.45,
+          "ruinRate": 0.8,
+          "earlyStopRate": 0
+        }
+      }
+    },
+    {
+      "gameId": "JILI-SuperAce",
+      "gameName": "Super Ace",
+      "provider": "JILI",
+      "theoreticalRtp": 0.97,
+      "calibrationSessions": 3,
+      "calibrationSpins": 360,
+      "evaluationSessions": 5,
+      "evaluationSpins": 750,
+      "observedEvaluationRtp": 1.0021,
+      "winPredictionAccuracy": 0.5827,
+      "scatterPredictionAccuracy": 0.7827,
+      "scatterBrierScore": 0.1717,
+      "hitBrierScore": 0.2478,
+      "calibrationMae": 0.0056,
+      "observedScatterRate": 0.2173,
+      "predictedScatterRate": 0.2277,
+      "observedWinRate": 0.4,
+      "predictedWinRate": 0.3992,
+      "coreCalibrationEceWin": 0.0691,
+      "scatterHypothesisChecks": 625,
+      "scatterFallacyRejectionRate": 1,
+      "falseAnomalyRateUnderRng": 0.0528,
+      "recommendationDistribution": {
+        "GIỮ NGUYÊN": 206,
+        "GIẢM CƯỢC": 215,
+        "CÂN NHẮC TĂNG": 6,
+        "KHÔNG NÊN MUA BONUS": 304,
+        "DỪNG PHIÊN": 19
+      },
+      "strategies": {
+        "AI Risk-Managed": {
+          "sessions": 5,
+          "avgFinalBankroll": 2230.78,
+          "medianFinalBankroll": 1872.16,
+          "avgReturnPct": 48.72,
+          "avgMaxDrawdownPct": 54.01,
+          "avgWagered": 2144.65,
+          "ruinRate": 0,
+          "earlyStopRate": 0
+        },
+        "Flat Bet": {
+          "sessions": 5,
+          "avgFinalBankroll": 1504.79,
+          "medianFinalBankroll": 1479.61,
+          "avgReturnPct": 0.32,
+          "avgMaxDrawdownPct": 44.68,
+          "avgWagered": 2338,
+          "ruinRate": 0,
+          "earlyStopRate": 0
+        },
+        "Naive Martingale": {
+          "sessions": 5,
+          "avgFinalBankroll": 15499.14,
+          "medianFinalBankroll": 0,
+          "avgReturnPct": 933.28,
+          "avgMaxDrawdownPct": 91.27,
+          "avgWagered": 11654.43,
+          "ruinRate": 0.8,
+          "earlyStopRate": 0
+        },
+        "Random Strategy": {
+          "sessions": 5,
+          "avgFinalBankroll": 1182.59,
+          "medianFinalBankroll": 572.85,
+          "avgReturnPct": -21.16,
+          "avgMaxDrawdownPct": 80.33,
+          "avgWagered": 4095.06,
+          "ruinRate": 0.4,
+          "earlyStopRate": 0
+        }
+      }
+    },
+    {
+      "gameId": "PP-Gates",
+      "gameName": "Gates of Olympus",
+      "provider": "Pragmatic Play",
+      "theoreticalRtp": 0.965,
+      "calibrationSessions": 3,
+      "calibrationSpins": 360,
+      "evaluationSessions": 5,
+      "evaluationSpins": 750,
+      "observedEvaluationRtp": 0.9176,
+      "winPredictionAccuracy": 0.6973,
+      "scatterPredictionAccuracy": 0.7747,
+      "scatterBrierScore": 0.1753,
+      "hitBrierScore": 0.214,
+      "calibrationMae": 0.0099,
+      "observedScatterRate": 0.2253,
+      "predictedScatterRate": 0.2204,
+      "observedWinRate": 0.296,
+      "predictedWinRate": 0.2813,
+      "coreCalibrationEceWin": 0.0295,
+      "scatterHypothesisChecks": 625,
+      "scatterFallacyRejectionRate": 1,
+      "falseAnomalyRateUnderRng": 0.2304,
+      "recommendationDistribution": {
+        "GIỮ NGUYÊN": 263,
+        "GIẢM CƯỢC": 202,
+        "CÂN NHẮC TĂNG": 2,
+        "KHÔNG NÊN MUA BONUS": 90,
+        "DỪNG PHIÊN": 193
+      },
+      "strategies": {
+        "AI Risk-Managed": {
+          "sessions": 5,
+          "avgFinalBankroll": 1711.72,
+          "medianFinalBankroll": 1107.51,
+          "avgReturnPct": -14.41,
+          "avgMaxDrawdownPct": 67.4,
+          "avgWagered": 2152.15,
+          "ruinRate": 0,
+          "earlyStopRate": 0.8
+        },
+        "Flat Bet": {
+          "sessions": 5,
+          "avgFinalBankroll": 1729.18,
+          "medianFinalBankroll": 1255.71,
+          "avgReturnPct": -13.54,
+          "avgMaxDrawdownPct": 63.33,
+          "avgWagered": 3288,
+          "ruinRate": 0,
+          "earlyStopRate": 0
+        },
+        "Naive Martingale": {
+          "sessions": 5,
+          "avgFinalBankroll": 5758.73,
+          "medianFinalBankroll": 0,
+          "avgReturnPct": 187.94,
+          "avgMaxDrawdownPct": 99.4,
+          "avgWagered": 8991.32,
+          "ruinRate": 0.8,
+          "earlyStopRate": 0
+        },
+        "Random Strategy": {
+          "sessions": 5,
+          "avgFinalBankroll": 614.79,
+          "medianFinalBankroll": 0,
+          "avgReturnPct": -69.26,
+          "avgMaxDrawdownPct": 94.46,
+          "avgWagered": 3651.41,
+          "ruinRate": 0.8,
+          "earlyStopRate": 0
+        }
+      }
+    }
+  ],
+  "conclusions": [
+    "RNG unpredictability confirmed: Out-of-sample spin win-direction accuracy is 64.28% with hit Brier score 0.2304, confirming that past slot spins do not allow deterministic prediction of future independent RNG outcomes.",
+    "Probability calibration: Mean calibration error (MAE) between predicted and observed event frequencies is 0.51% (Scatter predicted 21.60% vs observed 21.11%, Brier=0.1675).",
+    "Risk & drawdown comparison: AI Risk-Managed achieved avg max drawdown 61.14%, median final 1047.38, and ruin rate 0.00%, compared to Naive Martingale (drawdown 96.89%, median final 0.00, ruin 86.67%), Random Strategy (drawdown 89.48%, median final 0.00, ruin 66.67%), and Flat Bet (drawdown 64.35%, median final 1255.64, ruin 0.00%).",
+    "Expected RTP negative drift remains across all strategies because slot house edge (~3-3.5%) cannot be overcome by bet sizing; the AI system's verifiable value is variance/drawdown containment and Gambler's Fallacy rejection rather than beating RNG."
+  ]
+}
