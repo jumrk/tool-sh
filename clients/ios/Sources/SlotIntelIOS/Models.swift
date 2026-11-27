@@ -311,6 +311,36 @@ public struct ScatterBonusMetrics: Codable, Sendable, Equatable {
         case pValue, hasStatisticalEvidence
     }
 
+    public init(
+        scatterCount: Int? = nil,
+        totalScatters: Int? = nil,
+        spinsSinceLastScatter: Int? = nil,
+        scattersPerSpin: Double? = nil,
+        historicalFrequency: Double? = nil,
+        windowedFrequencySummary: String? = nil,
+        freeSpinTriggers: Int? = nil,
+        hypothesisVerdict: String? = nil,
+        verdict: String? = nil,
+        hypothesisTest: ScatterHypothesisInfo? = nil,
+        scatterReadyHypothesis: ScatterHypothesisInfo? = nil,
+        pValue: Double? = nil,
+        hasStatisticalEvidence: Bool? = nil
+    ) {
+        self.scatterCount = scatterCount
+        self.totalScatters = totalScatters
+        self.spinsSinceLastScatter = spinsSinceLastScatter
+        self.scattersPerSpin = scattersPerSpin
+        self.historicalFrequency = historicalFrequency
+        self.windowedFrequencySummary = windowedFrequencySummary
+        self.freeSpinTriggers = freeSpinTriggers
+        self.hypothesisVerdict = hypothesisVerdict
+        self.verdict = verdict
+        self.hypothesisTest = hypothesisTest
+        self.scatterReadyHypothesis = scatterReadyHypothesis
+        self.pValue = pValue
+        self.hasStatisticalEvidence = hasStatisticalEvidence
+    }
+
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         self.scatterCount = try c.decodeIfPresent(Int.self, forKey: .scatterCount)
@@ -372,6 +402,28 @@ public struct RtpVolatilityMetrics: Codable, Sendable, Equatable {
     enum CodingKeys: String, CodingKey {
         case observedRtp, observedRtpPct, theoreticalRtp, theoreticalRtpPct
         case standardError, sampleAdequacy, hitRate, maxDrawdown, riskOfRuin
+    }
+
+    public init(
+        observedRtp: Double? = nil,
+        observedRtpPct: Double? = nil,
+        theoreticalRtp: Double? = nil,
+        theoreticalRtpPct: Double? = nil,
+        standardError: Double? = nil,
+        sampleAdequacy: String? = nil,
+        hitRate: Double? = nil,
+        maxDrawdown: Double? = nil,
+        riskOfRuin: Double? = nil
+    ) {
+        self.observedRtp = observedRtp
+        self.observedRtpPct = observedRtpPct
+        self.theoreticalRtp = theoreticalRtp
+        self.theoreticalRtpPct = theoreticalRtpPct
+        self.standardError = standardError
+        self.sampleAdequacy = sampleAdequacy
+        self.hitRate = hitRate
+        self.maxDrawdown = maxDrawdown
+        self.riskOfRuin = riskOfRuin
     }
 
     public init(from decoder: Decoder) throws {

@@ -46,11 +46,14 @@ public enum BroadcastSharedConfig {
 
 #if canImport(ReplayKit) && os(iOS)
 /// Apple-sanctioned ReplayKit Broadcast Upload Extension sample handler.
-/// Strictly observation-only: runs Apple Vision OCR on-device inside the 50 MB extension sandbox
-/// and sends compact `format: "ocr"` JSON payloads (without heavy bitmap copies) to @slot-intel/server-ui.
+/// Supports both Standalone On-Device mode (100% offline, zero PC required)
+/// and Remote PC/Cloud Server mode (`format: "ocr"`).
 open class ReplayKitBroadcastHandler: RPBroadcastSampleHandler {
     private let rateLimiter = BroadcastFrameRateLimiter(targetFps: 1.5)
     private let analyzer = VisionOcrAnalyzer(maxDimension: 960)
+    private let standaloneExtractor = StandaloneOcrExtractor(settleFramesRequired: 2)
+    private var standaloneEngine = StandaloneAnalysisEngine(initialStates: AppGroupStore.loadStandaloneStates())
+
     private var apiClient = AnalysisApiClient(baseURL: AppGroupStore.loadServerURL())
     private var activeSessionId: String? = AppGroupStore.loadSessionId()
     private var activeGameHint: String? = AppGroupStore.loadGameHint()
@@ -61,6 +64,9 @@ open class ReplayKitBroadcastHandler: RPBroadcastSampleHandler {
     }
 
     open override func broadcastStarted(withSetupInfo setupInfo: [String: NSObject]?) {
+        standaloneExtractor.reset()
+        standaloneEngine = StandaloneAnalysisEngine(initialStates: AppGroupStore.loadStandaloneStates())
+
         if let rawUrl = setupInfo?["serverUrl"] as? String, let parsed = URL(string: rawUrl) {
             apiClient = AnalysisApiClient(baseURL: parsed)
             AppGroupStore.saveServerURL(rawUrl)
@@ -76,7 +82,12 @@ open class ReplayKitBroadcastHandler: RPBroadcastSampleHandler {
         }
 
         activeGameHint = (setupInfo?["gameHint"] as? String) ?? AppGroupStore.loadGameHint()
-        AppGroupStore.saveBroadcastStatus("Đang ghi màn hình & đọc OCR...")
+        let mode = AppGroupStore.loadAnalysisMode()
+        AppGroupStore.saveBroadcastStatus(
+            mode == .standalone
+                ? "Đang đọc OCR trực tiếp trên iPhone (Offline)..."
+                : "Đang ghi màn hình & gửi OCR về server..."
+        )
     }
 
     open override func broadcastPaused() {
@@ -84,7 +95,12 @@ open class ReplayKitBroadcastHandler: RPBroadcastSampleHandler {
     }
 
     open override func broadcastResumed() {
-        AppGroupStore.saveBroadcastStatus("Đang ghi màn hình & đọc OCR...")
+        let mode = AppGroupStore.loadAnalysisMode()
+        AppGroupStore.saveBroadcastStatus(
+            mode == .standalone
+                ? "Đang đọc OCR trực tiếp trên iPhone (Offline)..."
+                : "Đang ghi màn hình & gửi OCR về server..."
+        )
     }
 
     open override func broadcastFinished() {
@@ -104,6 +120,40 @@ open class ReplayKitBroadcastHandler: RPBroadcastSampleHandler {
                 guard let summary = try await self.analyzer.analyzeVideoSampleBuffer(sampleBuffer) else {
                     return
                 }
+
+                let mode = AppGroupStore.loadAnalysisMode()
+                self.activeGameHint = AppGroupStore.loadGameHint()
+
+                if mode == .standalone {
+                    // Check if user tapped "Reset session" in RootContentView
+                    let persisted = AppGroupStore.loadStandaloneStates()
+                    if persisted.isEmpty && !self.standaloneEngine.allStates().isEmpty {
+                        self.standaloneEngine.reset()
+                        self.standaloneExtractor.reset()
+                    }
+
+                    let extracted = self.standaloneExtractor.process(
+                        ocrLines: summary.ocrLines,
+                        windowTitle: "iOS ReplayKit Standalone",
+                        gameHint: self.activeGameHint
+                    )
+
+                    if let spin = extracted.emittedSpin {
+                        let snapshot = self.standaloneEngine.ingestSpin(spin)
+                        AppGroupStore.saveStandaloneStates(self.standaloneEngine.allStates())
+                        AppGroupStore.saveLatestSnapshot(snapshot)
+                    } else if let existingState = self.standaloneEngine.state(for: extracted.game.gameId) {
+                        let snapshot = self.standaloneEngine.buildSnapshot(for: existingState)
+                        AppGroupStore.saveLatestSnapshot(snapshot)
+                    }
+
+                    AppGroupStore.saveBroadcastStatus(
+                        "Offline: \(extracted.game.gameName) • \(extracted.state.rawValue) (\(summary.ocrLines.count) dòng OCR)"
+                    )
+                    return
+                }
+
+                // Remote Server mode
                 let req = VisionFrameRequest(
                     sessionId: self.activeSessionId,
                     platform: "ios",
@@ -123,9 +173,9 @@ open class ReplayKitBroadcastHandler: RPBroadcastSampleHandler {
                 if let analysis = response.analysis {
                     AppGroupStore.saveLatestSnapshot(analysis)
                 }
-                AppGroupStore.saveBroadcastStatus("Đang đọc (\(summary.ocrLines.count) dòng OCR) • \(response.state ?? "ACTIVE")")
+                AppGroupStore.saveBroadcastStatus("Server: \(summary.ocrLines.count) dòng OCR • \(response.state ?? "ACTIVE")")
             } catch {
-                AppGroupStore.saveBroadcastStatus("Lỗi kết nối server: \(error.localizedDescription)")
+                AppGroupStore.saveBroadcastStatus("Lỗi xử lý OCR: \(error.localizedDescription)")
             }
         }
     }

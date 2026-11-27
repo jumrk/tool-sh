@@ -132,7 +132,7 @@ final class SlotIntelIOSTests: XCTestCase {
             imageHeight: 2000
         )
         XCTAssertEqual(box.x, 100)
-        XCTAssertEqual(box.y, 300) // (1.0 - (0.8 + 0.05)) * 2000 = 300
+        XCTAssertEqual(box.y, 300)
         XCTAssertEqual(box.width, 200)
         XCTAssertEqual(box.height, 100)
 
@@ -159,6 +159,113 @@ final class SlotIntelIOSTests: XCTestCase {
         let lines = jsonObject?["ocrLines"] as? [[String: Any]]
         XCTAssertEqual(lines?.count, 2)
         XCTAssertEqual(lines?.first?["text"] as? String, "Số dư 100,000")
+    }
+
+    func testStandaloneOcrExtractorParsesVietnameseEnglishNumbersAndEmitsSpins() throws {
+        XCTAssertEqual(StandaloneOcrExtractor.parseFlexibleNumber("14.13") ?? 0, 14.13, accuracy: 0.001)
+        XCTAssertEqual(StandaloneOcrExtractor.parseFlexibleNumber("1,000") ?? 0, 1000.0, accuracy: 0.001)
+        XCTAssertEqual(StandaloneOcrExtractor.parseFlexibleNumber("1.000đ") ?? 0, 1000.0, accuracy: 0.001)
+        XCTAssertEqual(StandaloneOcrExtractor.parseFlexibleNumber("10,000.50") ?? 0, 10000.50, accuracy: 0.001)
+
+        let extractor = StandaloneOcrExtractor(settleFramesRequired: 1)
+
+        // Frame 1: Idle baseline
+        let idle = extractor.process(ocrLines: [
+            OcrLinePayload(text: "Đường Mạt Chược 2", x: 20, y: 20, width: 300, height: 40),
+            OcrLinePayload(text: "Số dư: 100.000đ", x: 20, y: 1800, width: 250, height: 40),
+            OcrLinePayload(text: "Cược: 2.000đ", x: 350, y: 1800, width: 200, height: 40)
+        ])
+        XCTAssertEqual(idle.game.gameId, "PG-MahjongWays2")
+        XCTAssertFalse(idle.game.hasBuyFeature)
+        XCTAssertNil(idle.emittedSpin)
+
+        // Frame 2: Spinning (bet deducted)
+        let spinning = extractor.process(ocrLines: [
+            OcrLinePayload(text: "Số dư: 98.000đ", x: 20, y: 1800, width: 250, height: 40),
+            OcrLinePayload(text: "Cược: 2.000đ", x: 350, y: 1800, width: 200, height: 40)
+        ])
+        XCTAssertEqual(spinning.state, .spinning)
+        XCTAssertNil(spinning.emittedSpin)
+
+        // Frame 3: Landed win + Scatter
+        let settled = extractor.process(ocrLines: [
+            OcrLinePayload(text: "Số dư: 104.000đ", x: 20, y: 1800, width: 250, height: 40),
+            OcrLinePayload(text: "Cược: 2.000đ", x: 350, y: 1800, width: 200, height: 40),
+            OcrLinePayload(text: "Thắng: 6.000đ", x: 600, y: 1800, width: 200, height: 40),
+            OcrLinePayload(text: "Scatter 1", x: 300, y: 800, width: 150, height: 40)
+        ])
+        XCTAssertEqual(settled.state, .resultReady)
+        XCTAssertNotNil(settled.emittedSpin)
+        XCTAssertEqual(settled.emittedSpin?.betAmount ?? 0, 2000, accuracy: 0.01)
+        XCTAssertEqual(settled.emittedSpin?.winAmount ?? 0, 6000, accuracy: 0.01)
+        XCTAssertEqual(settled.emittedSpin?.scatterCount, 1)
+        XCTAssertEqual(settled.emittedSpin?.hasBuyFeature, false)
+    }
+
+    func testStandaloneAnalysisEngineEnforcesGameIsolationBuyDecisionAndStopLoss() throws {
+        XCTAssertEqual(AppGroupStore.loadAnalysisMode(), .standalone)
+
+        let engine = StandaloneAnalysisEngine()
+
+        // 1. Mahjong Ways 2 (hasBuyFeature = false) -> "GAME KHÔNG CÓ MUA HŨ"
+        let mjSpin = StandaloneSpinRecord(
+            gameId: "PG-MahjongWays2",
+            gameName: "Đường Mạt Chược 2",
+            provider: "PG Soft",
+            spinIndex: 1,
+            timestamp: 1000,
+            betAmount: 2000,
+            winAmount: 0,
+            balanceBefore: 200000,
+            balanceAfter: 198000,
+            scatterCount: 0,
+            freeSpinCount: 0,
+            buyFeatureCost: 0,
+            isBuyFeature: false,
+            hasBuyFeature: false,
+            theoreticalRtp: 0.9692
+        )
+        let mjSnap = engine.ingestSpin(mjSpin)
+        XCTAssertEqual(mjSnap.resolvedSimpleDecision?.buyBonusDecision, "GAME KHÔNG CÓ MUA HŨ")
+        XCTAssertEqual(mjSnap.resolvedSimpleDecision?.maxSafeBuyPrice, 0)
+
+        // 2. Game isolation & Gambler's Fallacy rejection on PP-Gates across 30 dry Scatter spins
+        var gatesSnap: AnalysisSnapshot?
+        var bal = 200000.0
+        for i in 1...30 {
+            let nextBal = bal - 2000.0 // steady drought driving drawdown past 30% -> 40%
+            let spin = StandaloneSpinRecord(
+                gameId: "PP-Gates",
+                gameName: "Gates of Olympus",
+                provider: "Pragmatic Play",
+                spinIndex: i,
+                timestamp: Double(2000 + i),
+                betAmount: 2000,
+                winAmount: 0,
+                balanceBefore: bal,
+                balanceAfter: nextBal,
+                scatterCount: 0,
+                freeSpinCount: 0,
+                buyFeatureCost: 0,
+                isBuyFeature: false,
+                hasBuyFeature: true,
+                theoreticalRtp: 0.9650
+            )
+            bal = nextBal
+            gatesSnap = engine.ingestSpin(spin)
+        }
+
+        // Verify PG-MahjongWays2 stayed isolated at 1 spin
+        XCTAssertEqual(engine.state(for: "PG-MahjongWays2")?.spins.count, 1)
+        XCTAssertEqual(engine.state(for: "PP-Gates")?.spins.count, 30)
+        XCTAssertEqual(engine.state(for: "PP-Gates")?.evaluatedPredictions, 30)
+
+        // Verify Gambler's Fallacy rejection and stop-loss / high-drawdown protection
+        XCTAssertEqual(gatesSnap?.scatterBonus?.spinsSinceLastScatter, 30)
+        XCTAssertEqual(gatesSnap?.scatterBonus?.hasStatisticalEvidence, false)
+        XCTAssertTrue(gatesSnap?.scatterBonus?.resolvedVerdict.contains("không làm tăng xác suất") == true)
+        XCTAssertEqual(gatesSnap?.resolvedSimpleDecision?.buyBonusDecision, "KHÔNG NÊN MUA HŨ")
+        XCTAssertEqual(gatesSnap?.resolvedSimpleDecision?.betAction, "GIẢM TIỀN")
     }
 
     func testDecodesSsePayloadAndEnforcesRateLimiter() throws {

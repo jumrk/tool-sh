@@ -26,6 +26,7 @@ struct BroadcastPickerRepresentable: UIViewRepresentable {
 }
 
 struct RootContentView: View {
+    @State private var analysisMode: AnalysisMode = AppGroupStore.loadAnalysisMode()
     @State private var serverUrlInput: String = AppGroupStore.loadServerURLString()
     @State private var selectedGameHint: String = AppGroupStore.loadGameHint() ?? ""
     @State private var connectionStatus: String = "Chưa kiểm tra kết nối"
@@ -34,15 +35,18 @@ struct RootContentView: View {
     @State private var snapshot: AnalysisSnapshot = AppGroupStore.loadLatestSnapshot() ?? AnalysisSnapshot()
     @State private var sseTask: Task<Void, Never>?
 
-    private let refreshTimer = Timer.publish(every: 1.5, on: .main, in: .common).autoconnect()
+    private let refreshTimer = Timer.publish(every: 1.0, on: .main, in: .common).autoconnect()
 
     var body: some View {
         NavigationView {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    connectionSection
+                    modeSection
                     replayKitPickerSection
-                    DashboardOverlayView(snapshot: snapshot, isStreaming: isConnected)
+                    DashboardOverlayView(
+                        snapshot: snapshot,
+                        isStreaming: analysisMode == .standalone || isConnected
+                    )
                 }
                 .padding(16)
             }
@@ -51,7 +55,7 @@ struct RootContentView: View {
             .navigationBarTitleDisplayMode(.inline)
         }
         .onAppear {
-            startLiveSync()
+            syncModeLifecycle()
         }
         .onDisappear {
             sseTask?.cancel()
@@ -64,28 +68,71 @@ struct RootContentView: View {
         }
     }
 
-    private var connectionSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Kết nối AI Server (PC / LAN)")
+    private var modeSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("CHẾ ĐỘ HOẠT ĐỘNG")
                 .font(.caption.weight(.bold))
                 .foregroundColor(.gray)
 
-            HStack(spacing: 8) {
-                TextField("http://172.20.10.3:3456", text: $serverUrlInput)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .keyboardType(.URL)
-                    .padding(10)
-                    .background(Color.white.opacity(0.08))
-                    .foregroundColor(.white)
-                    .cornerRadius(8)
-
-                Button("Kiểm tra") {
-                    AppGroupStore.saveServerURL(serverUrlInput)
-                    Task { await checkServerHealth() }
-                    startLiveSync()
+            Picker("Chế độ phân tích", selection: $analysisMode) {
+                ForEach(AnalysisMode.allCases, id: \.self) { mode in
+                    Text(mode.displayTitle).tag(mode)
                 }
-                .buttonStyle(.borderedProminent)
+            }
+            .pickerStyle(.segmented)
+            .onChange(of: analysisMode) { newMode in
+                AppGroupStore.saveAnalysisMode(newMode)
+                syncModeLifecycle()
+            }
+
+            if analysisMode == .standalone {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Chạy hoàn toàn trên iPhone (Offline)")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundColor(.green)
+                        Text("Không cần mở PC hay kết nối mạng. ReplayKit + Vision OCR phân tích trực tiếp tại máy.")
+                            .font(.caption2)
+                            .foregroundColor(.white.opacity(0.75))
+                    }
+                    Spacer()
+                    Button("Phiên mới") {
+                        AppGroupStore.resetStandaloneSession()
+                        snapshot = AnalysisSnapshot()
+                        broadcastStatus = AppGroupStore.loadBroadcastStatus()
+                    }
+                    .buttonStyle(.bordered)
+                    .tint(.orange)
+                }
+            } else {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 8) {
+                        TextField("http://172.20.10.3:3456", text: $serverUrlInput)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .keyboardType(.URL)
+                            .padding(10)
+                            .background(Color.white.opacity(0.08))
+                            .foregroundColor(.white)
+                            .cornerRadius(8)
+
+                        Button("Kiểm tra") {
+                            AppGroupStore.saveServerURL(serverUrlInput)
+                            Task { await checkServerHealth() }
+                            startLiveSync()
+                        }
+                        .buttonStyle(.borderedProminent)
+                    }
+
+                    HStack {
+                        Circle()
+                            .fill(isConnected ? Color.green : Color.orange)
+                            .frame(width: 8, height: 8)
+                        Text(connectionStatus)
+                            .font(.caption)
+                            .foregroundColor(.white.opacity(0.85))
+                    }
+                }
             }
 
             Picker("Game gợi ý", selection: $selectedGameHint) {
@@ -97,15 +144,6 @@ struct RootContentView: View {
             .pickerStyle(.menu)
             .onChange(of: selectedGameHint) { newValue in
                 AppGroupStore.saveGameHint(newValue.isEmpty ? nil : newValue)
-            }
-
-            HStack {
-                Circle()
-                    .fill(isConnected ? Color.green : Color.orange)
-                    .frame(width: 8, height: 8)
-                Text(connectionStatus)
-                    .font(.caption)
-                    .foregroundColor(.white.opacity(0.85))
             }
         }
         .padding(12)
@@ -124,7 +162,7 @@ struct RootContentView: View {
                 Text("1 chạm: Bắt đầu đọc màn hình iPhone")
                     .font(.subheadline.weight(.bold))
                     .foregroundColor(.white)
-                Text("Nhấn nút xanh bên trái → chọn \"SlotIntel Broadcast\" → Bắt đầu truyền phát. Khi mở game, ReplayKit tự gửi chữ OCR về PC.")
+                Text("Nhấn nút xanh bên trái → chọn \"SlotIntel Broadcast\" → Bắt đầu truyền phát. Khi bạn mở game trên iPhone, hệ thống tự đọc và cập nhật.")
                     .font(.caption2)
                     .foregroundColor(.white.opacity(0.75))
                 Text("Trạng thái: \(broadcastStatus)")
@@ -135,6 +173,16 @@ struct RootContentView: View {
         .padding(12)
         .background(Color(red: 0.09, green: 0.12, blue: 0.18))
         .cornerRadius(12)
+    }
+
+    private func syncModeLifecycle() {
+        if analysisMode == .standalone {
+            sseTask?.cancel()
+            sseTask = nil
+            isConnected = true
+        } else {
+            startLiveSync()
+        }
     }
 
     private func checkServerHealth() async {
@@ -154,7 +202,7 @@ struct RootContentView: View {
             }
         } catch {
             isConnected = false
-            connectionStatus = "Không kết nối được PC: \(error.localizedDescription)"
+            connectionStatus = "Không kết nối được Server: \(error.localizedDescription)"
         }
     }
 
@@ -165,7 +213,7 @@ struct RootContentView: View {
         sseTask = Task {
             await checkServerHealth()
             let client = AnalysisApiClient(baseURL: url)
-            while !Task.isCancelled {
+            while !Task.isCancelled && analysisMode == .remoteServer {
                 do {
                     try await client.streamEvents(sessionId: AppGroupStore.loadSessionId()) { incoming in
                         await MainActor.run {
