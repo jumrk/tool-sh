@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
 #if canImport(CoreImage)
 import CoreImage
 #endif
@@ -9,13 +12,32 @@ import Vision
 import CoreMedia
 #endif
 
-public struct OcrExtractionSummary: Sendable, Equatable {
+public struct OcrExtractionSummary: @unchecked Sendable {
     public let ocrLines: [OcrLinePayload]
     public let detectedLines: [String]
     public let meanConfidence: Double
     public let width: Int
     public let height: Int
+    #if canImport(CoreGraphics)
+    public let cgImage: CGImage?
+    #endif
 
+    #if canImport(CoreGraphics)
+    public init(
+        ocrLines: [OcrLinePayload],
+        meanConfidence: Double,
+        width: Int,
+        height: Int,
+        cgImage: CGImage? = nil
+    ) {
+        self.ocrLines = ocrLines
+        self.detectedLines = ocrLines.map(\.text)
+        self.meanConfidence = meanConfidence
+        self.width = width
+        self.height = height
+        self.cgImage = cgImage
+    }
+    #else
     public init(
         ocrLines: [OcrLinePayload],
         meanConfidence: Double,
@@ -28,10 +50,11 @@ public struct OcrExtractionSummary: Sendable, Equatable {
         self.width = width
         self.height = height
     }
+    #endif
 }
 
 /// Downsamples ReplayKit video buffers within Apple's 50 MB Broadcast Extension memory limit
-/// and extracts structured OCR lines via VNRecognizeTextRequest for lightweight `format: "ocr"` upload.
+/// and extracts structured OCR lines via VNRecognizeTextRequest plus the downsampled CGImage for symbol analysis.
 public final class VisionOcrAnalyzer: @unchecked Sendable {
     public let maxDimension: CGFloat
 
@@ -77,7 +100,8 @@ public final class VisionOcrAnalyzer: @unchecked Sendable {
             ocrLines: ocrLines,
             meanConfidence: confidence,
             width: cgImage.width,
-            height: cgImage.height
+            height: cgImage.height,
+            cgImage: cgImage
         )
     }
 

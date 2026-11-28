@@ -171,6 +171,7 @@ export class VisionPipeline {
     }
 
     const game = this.gameDetector.detect(captured.frame, {
+      sessionId: mergedMeta.sessionId,
       windowTitle: captured.windowTitle,
       gameHint: mergedMeta.gameHint,
       roiOverrides: mergedMeta.roiOverrides,

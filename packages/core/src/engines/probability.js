@@ -73,62 +73,79 @@ export function analyzeProbabilities(spins, options = {}) {
   const theoreticalScatterProb = options.theoreticalScatterProb ?? null;
   const theoreticalSymbolProbs = options.theoreticalSymbolProbs ?? {};
 
-  // Track special events + all detected pay symbols
+  // Track special events + all detected pay symbols + win-when-present metrics
   const eventStats = {
-    Scatter: { totalCount: 0, spinHits: 0, lastHitSpin: -1 },
-    Wild: { totalCount: 0, spinHits: 0, lastHitSpin: -1 },
-    Bonus: { totalCount: 0, spinHits: 0, lastHitSpin: -1 },
-    FreeSpin: { totalCount: 0, spinHits: 0, lastHitSpin: -1 },
-    AnyWin: { totalCount: 0, spinHits: 0, lastHitSpin: -1 }
+    Scatter: { totalCount: 0, spinHits: 0, lastHitSpin: -1, winningSpins: 0, sumWin: 0, sumNet: 0 },
+    Wild: { totalCount: 0, spinHits: 0, lastHitSpin: -1, winningSpins: 0, sumWin: 0, sumNet: 0 },
+    Bonus: { totalCount: 0, spinHits: 0, lastHitSpin: -1, winningSpins: 0, sumWin: 0, sumNet: 0 },
+    FreeSpin: { totalCount: 0, spinHits: 0, lastHitSpin: -1, winningSpins: 0, sumWin: 0, sumNet: 0 },
+    AnyWin: { totalCount: 0, spinHits: 0, lastHitSpin: -1, winningSpins: 0, sumWin: 0, sumNet: 0 }
   };
 
-  /** @type {Record<string, { totalCount: number, spinHits: number, lastHitSpin: number }>} */
+  /** @type {Record<string, { totalCount: number, spinHits: number, lastHitSpin: number, winningSpins: number, sumWin: number, sumNet: number }>} */
   const paySymbolStats = {};
 
   for (let idx = 0; idx < n; idx += 1) {
     const s = spins[idx];
-    const scatterCnt = s.scatterCount ?? 0;
-    const wildCnt = s.wildCount ?? 0;
-    const bonusCnt = s.bonusCount ?? 0;
-    const fsTrigger = (s.freeSpinCount ?? 0) > 0 && !s.isFreeSpin ? 1 : 0;
+    const effectiveCost = s.isBuyFeature && s.buyFeatureCost > 0 ? s.buyFeatureCost : s.betAmount;
+    const netAmount = s.winAmount - effectiveCost;
     const isWin = s.winAmount > 0 ? 1 : 0;
 
-    if (scatterCnt > 0) {
-      eventStats.Scatter.totalCount += scatterCnt;
-      eventStats.Scatter.spinHits += 1;
-      eventStats.Scatter.lastHitSpin = idx;
-    }
-    if (wildCnt > 0) {
-      eventStats.Wild.totalCount += wildCnt;
-      eventStats.Wild.spinHits += 1;
-      eventStats.Wild.lastHitSpin = idx;
-    }
-    if (bonusCnt > 0) {
-      eventStats.Bonus.totalCount += bonusCnt;
-      eventStats.Bonus.spinHits += 1;
-      eventStats.Bonus.lastHitSpin = idx;
-    }
-    if (fsTrigger > 0) {
-      eventStats.FreeSpin.totalCount += s.freeSpinCount;
-      eventStats.FreeSpin.spinHits += 1;
-      eventStats.FreeSpin.lastHitSpin = idx;
-    }
-    if (isWin > 0) {
-      eventStats.AnyWin.totalCount += 1;
-      eventStats.AnyWin.spinHits += 1;
-      eventStats.AnyWin.lastHitSpin = idx;
-    }
+    const detectedEntries =
+      s.symbolsDetected && typeof s.symbolsDetected === 'object'
+        ? Object.entries(s.symbolsDetected)
+        : [];
 
-    if (s.symbolsDetected && typeof s.symbolsDetected === 'object') {
-      for (const [symName, count] of Object.entries(s.symbolsDetected)) {
-        if (!count || count <= 0) continue;
-        if (!paySymbolStats[symName]) {
-          paySymbolStats[symName] = { totalCount: 0, spinHits: 0, lastHitSpin: -1 };
+    const findDetectedCount = (targetUpper) => {
+      let total = 0;
+      for (const [k, cnt] of detectedEntries) {
+        if (cnt > 0 && k.toUpperCase() === targetUpper) {
+          total += cnt;
         }
-        paySymbolStats[symName].totalCount += count;
-        paySymbolStats[symName].spinHits += 1;
-        paySymbolStats[symName].lastHitSpin = idx;
       }
+      return total;
+    };
+
+    const scatterCnt = Math.max(s.scatterCount ?? 0, findDetectedCount('SCATTER'));
+    const wildCnt = Math.max(s.wildCount ?? 0, findDetectedCount('WILD'));
+    const bonusCnt = Math.max(s.bonusCount ?? 0, findDetectedCount('BONUS'));
+    const fsTriggerCnt =
+      (s.freeSpinCount ?? 0) > 0 && !s.isFreeSpin
+        ? s.freeSpinCount
+        : findDetectedCount('FREESPIN');
+
+    const recordEvent = (stat, count) => {
+      stat.totalCount += count;
+      stat.spinHits += 1;
+      stat.lastHitSpin = idx;
+      if (isWin) stat.winningSpins += 1;
+      stat.sumWin += s.winAmount;
+      stat.sumNet += netAmount;
+    };
+
+    if (scatterCnt > 0) recordEvent(eventStats.Scatter, scatterCnt);
+    if (wildCnt > 0) recordEvent(eventStats.Wild, wildCnt);
+    if (bonusCnt > 0) recordEvent(eventStats.Bonus, bonusCnt);
+    if (fsTriggerCnt > 0) recordEvent(eventStats.FreeSpin, fsTriggerCnt);
+    if (isWin > 0) recordEvent(eventStats.AnyWin, 1);
+
+    for (const [symName, count] of detectedEntries) {
+      if (!count || count <= 0) continue;
+      const upper = symName.toUpperCase();
+      if (upper === 'SCATTER' || upper === 'WILD' || upper === 'BONUS' || upper === 'FREESPIN') {
+        continue;
+      }
+      if (!paySymbolStats[symName]) {
+        paySymbolStats[symName] = {
+          totalCount: 0,
+          spinHits: 0,
+          lastHitSpin: -1,
+          winningSpins: 0,
+          sumWin: 0,
+          sumNet: 0
+        };
+      }
+      recordEvent(paySymbolStats[symName], count);
     }
   }
 
@@ -191,13 +208,55 @@ export function analyzeProbabilities(spins, options = {}) {
     buildEntry('AnyWin', eventStats.AnyWin, 'outcome', theoreticalSymbolProbs.AnyWin ?? null, null)
   ];
 
-  const reserved = new Set(['SCATTER', 'WILD', 'BONUS']);
+  const reserved = new Set(['SCATTER', 'WILD', 'BONUS', 'FREESPIN']);
   for (const [symName, stat] of Object.entries(paySymbolStats)) {
     if (reserved.has(symName.toUpperCase())) continue;
     symbols.push(
       buildEntry(symName, stat, 'pay', theoreticalSymbolProbs[symName] ?? null, null)
     );
   }
+
+  const statLookup = {
+    Scatter: eventStats.Scatter,
+    Wild: eventStats.Wild,
+    Bonus: eventStats.Bonus,
+    FreeSpin: eventStats.FreeSpin,
+    ...paySymbolStats
+  };
+
+  const perSymbolStats = symbols
+    .filter((entry) => entry.symbol !== 'AnyWin')
+    .map((entry) => {
+      const raw = statLookup[entry.symbol] ?? {
+        totalCount: entry.observed.totalCount,
+        spinHits: entry.observed.spinHits,
+        winningSpins: 0,
+        sumWin: 0,
+        sumNet: 0
+      };
+      const appearances = raw.spinHits;
+      const appearanceRatePct = n > 0 ? Number(((appearances / n) * 100).toFixed(2)) : 0;
+      const winRateWhenPresentPct =
+        appearances > 0 ? Number(((raw.winningSpins / appearances) * 100).toFixed(2)) : 0;
+      const avgWinWhenPresent =
+        appearances > 0 ? Number((raw.sumWin / appearances).toFixed(4)) : 0;
+      const avgNetWhenPresent =
+        appearances > 0 ? Number((raw.sumNet / appearances).toFixed(4)) : 0;
+
+      return {
+        symbol: entry.symbol,
+        category: entry.category,
+        appearances,
+        totalOccurrences: raw.totalCount,
+        appearanceRatePct,
+        winningSpinsWithSymbol: raw.winningSpins,
+        winRateWhenPresentPct,
+        avgWinWhenPresent,
+        avgNetWhenPresent
+      };
+    });
+
+  const perSymbolStatsMap = Object.fromEntries(perSymbolStats.map((s) => [s.symbol, s]));
 
   return {
     gameId,
@@ -211,6 +270,112 @@ export function analyzeProbabilities(spins, options = {}) {
     },
     indeterminableFactors: [...INDETERMINABLE_FACTORS_DEFAULT],
     symbols,
-    bySymbol: Object.fromEntries(symbols.map((item) => [item.symbol, item]))
+    bySymbol: Object.fromEntries(symbols.map((item) => [item.symbol, item])),
+    perSymbolStats,
+    perSymbolStatsMap
+  };
+}
+
+/**
+ * Builds recent per-spin outcome history items (`ĂN` | `HÒA` | `KHÔNG ĂN`).
+ *
+ * @param {Array<import('../types.js').SpinObservation>} spins
+ * @param {Object} [options]
+ * @param {number} [options.limit=50]
+ */
+export function buildSpinHistory(spins, options = {}) {
+  const limit = Math.max(1, options.limit ?? 50);
+  const recent = spins.slice(-limit).reverse();
+
+  return recent.map((s) => {
+    const cost = s.isBuyFeature && s.buyFeatureCost > 0 ? s.buyFeatureCost : s.betAmount;
+    const netAmount = Number((s.winAmount - cost).toFixed(4));
+    let outcomeLabel = 'KHÔNG ĂN';
+    if (s.winAmount > 0 && netAmount > 0) {
+      outcomeLabel = 'ĂN';
+    } else if (s.winAmount > 0 && Math.abs(netAmount) < 1e-9) {
+      outcomeLabel = 'HÒA';
+    }
+
+    const presentSet = new Set();
+    if ((s.scatterCount ?? 0) > 0) presentSet.add('Scatter');
+    if ((s.wildCount ?? 0) > 0) presentSet.add('Wild');
+    if ((s.bonusCount ?? 0) > 0) presentSet.add('Bonus');
+    if ((s.freeSpinCount ?? 0) > 0 && !s.isFreeSpin) presentSet.add('FreeSpin');
+    if (s.symbolsDetected && typeof s.symbolsDetected === 'object') {
+      for (const [sym, cnt] of Object.entries(s.symbolsDetected)) {
+        if (cnt > 0) presentSet.add(sym);
+      }
+    }
+
+    return {
+      spinId: s.spinId ?? `${s.sessionId}#${s.spinIndex}`,
+      spinIndex: s.spinIndex,
+      betAmount: cost,
+      winAmount: s.winAmount,
+      netAmount,
+      outcomeLabel,
+      scatterCount: s.scatterCount ?? 0,
+      symbolsPresent: [...presentSet],
+      timestamp: s.timestamp
+    };
+  });
+}
+
+/**
+ * Builds Beta-smoothed empirical forecast for the next spin with explicit RNG uncertainty.
+ *
+ * @param {Object} params
+ * @param {Array<import('../types.js').SpinObservation>} params.spins
+ * @param {Object} params.probability
+ * @param {Object} params.rtpVolatility
+ * @param {Object|null} [params.calibration]
+ */
+export function buildNextSpinForecast({ spins, probability, rtpVolatility, calibration = null }) {
+  const n = spins.length;
+  const anyWin = probability?.bySymbol?.AnyWin;
+  const scatter = probability?.bySymbol?.Scatter;
+
+  const winPrior =
+    anyWin?.theoretical?.probability ??
+    anyWin?.empirical?.probability ??
+    0.28;
+  const scatterPrior =
+    scatter?.theoretical?.probability ??
+    scatter?.empirical?.probability ??
+    0.05;
+
+  const winHits = anyWin?.observed?.spinHits ?? 0;
+  const scatterHits = scatter?.observed?.spinHits ?? 0;
+
+  const winPost = betaBinomialPosterior(winHits, n, winPrior, 20);
+  const scatterPost = betaBinomialPosterior(scatterHits, n, scatterPrior, 20);
+
+  const priorRtp = rtpVolatility?.theoreticalRtp ?? 0.96;
+  const priorStrength = 20;
+  const observedMeanMult = rtpVolatility?.meanMultiplier ?? priorRtp;
+  const expectedPayoutMultiplier = Number(
+    ((priorRtp * priorStrength + observedMeanMult * n) / (priorStrength + n)).toFixed(4)
+  );
+
+  return {
+    spinCountObserved: n,
+    estimatedWinProbPct: Number(((winPost.estimate ?? winPrior) * 100).toFixed(2)),
+    estimatedScatterProbPct: Number(((scatterPost.estimate ?? scatterPrior) * 100).toFixed(2)),
+    expectedPayoutMultiplier,
+    winCredibleInterval95Pct: {
+      lower: Number((winPost.lower * 100).toFixed(2)),
+      upper: Number((winPost.upper * 100).toFixed(2))
+    },
+    scatterCredibleInterval95Pct: {
+      lower: Number((scatterPost.lower * 100).toFixed(2)),
+      upper: Number((scatterPost.upper * 100).toFixed(2))
+    },
+    calibrationBrierScore: calibration?.brierWin ?? null,
+    calibrationBrierScatter: calibration?.brierScatter ?? null,
+    calibrationError: calibration?.calibrationError ?? null,
+    method: 'beta-binomial-empirical-smoothing',
+    uncertaintyNote:
+      'Đây là ước lượng thực nghiệm làm mịn Beta-Binomial từ dữ liệu đã quan sát; mỗi vòng quay RNG hoàn toàn độc lập, không mang tính dự đoán chắc chắn.'
   };
 }

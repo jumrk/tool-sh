@@ -58,6 +58,96 @@ public struct SimpleDecisionPayload: Codable, Sendable, Equatable {
     }
 }
 
+public struct SymbolWinStatPayload: Codable, Sendable, Equatable {
+    public let symbol: String
+    public let colorHex: String?
+    public let appearances: Int
+    public let appearanceRatePct: Double
+    public let winningSpinsWithSymbol: Int
+    public let winRateWhenPresentPct: Double
+    public let avgWinWhenPresent: Double
+    public let avgNetWhenPresent: Double
+
+    public init(
+        symbol: String,
+        colorHex: String? = nil,
+        appearances: Int,
+        appearanceRatePct: Double,
+        winningSpinsWithSymbol: Int,
+        winRateWhenPresentPct: Double,
+        avgWinWhenPresent: Double,
+        avgNetWhenPresent: Double
+    ) {
+        self.symbol = symbol
+        self.colorHex = colorHex
+        self.appearances = appearances
+        self.appearanceRatePct = appearanceRatePct
+        self.winningSpinsWithSymbol = winningSpinsWithSymbol
+        self.winRateWhenPresentPct = winRateWhenPresentPct
+        self.avgWinWhenPresent = avgWinWhenPresent
+        self.avgNetWhenPresent = avgNetWhenPresent
+    }
+}
+
+public struct SpinOutcomeItem: Codable, Sendable, Equatable {
+    public let spinIndex: Int
+    public let betAmount: Double
+    public let winAmount: Double
+    public let netAmount: Double
+    public let outcomeLabel: String
+    public let scatterCount: Int
+    public let symbolsSummary: String?
+    public let timestamp: TimeInterval?
+
+    public init(
+        spinIndex: Int,
+        betAmount: Double,
+        winAmount: Double,
+        netAmount: Double,
+        outcomeLabel: String,
+        scatterCount: Int = 0,
+        symbolsSummary: String? = nil,
+        timestamp: TimeInterval? = nil
+    ) {
+        self.spinIndex = spinIndex
+        self.betAmount = betAmount
+        self.winAmount = winAmount
+        self.netAmount = netAmount
+        self.outcomeLabel = outcomeLabel
+        self.scatterCount = scatterCount
+        self.symbolsSummary = symbolsSummary
+        self.timestamp = timestamp
+    }
+}
+
+public struct NextSpinForecastPayload: Codable, Sendable, Equatable {
+    public let estimatedWinProbPct: Double
+    public let estimatedScatterProbPct: Double
+    public let expectedReturnRatio: Double?
+    public let expectedPayoutMultiplier: Double?
+    public let calibrationBrierScore: Double?
+    public let forecastSummary: String?
+    public let uncertaintyNote: String?
+
+    public init(
+        estimatedWinProbPct: Double,
+        estimatedScatterProbPct: Double,
+        expectedReturnRatio: Double? = nil,
+        expectedPayoutMultiplier: Double? = nil,
+        calibrationBrierScore: Double? = nil,
+        forecastSummary: String? = nil,
+        uncertaintyNote: String? = nil
+    ) {
+        self.estimatedWinProbPct = estimatedWinProbPct
+        self.estimatedScatterProbPct = estimatedScatterProbPct
+        self.expectedReturnRatio = expectedReturnRatio
+        self.expectedPayoutMultiplier = expectedPayoutMultiplier
+        self.calibrationBrierScore = calibrationBrierScore
+        self.forecastSummary = forecastSummary
+        self.uncertaintyNote = uncertaintyNote
+    }
+}
+
 public struct OcrLinePayload: Codable, Sendable, Equatable {
     public let text: String
     public let x: Int
@@ -179,6 +269,27 @@ public struct SessionInfo: Codable, Sendable, Equatable {
     public let spinCount: Int?
     public let currentBankroll: Double?
     public let initialBankroll: Double?
+    public let currentBet: Double?
+
+    public init(
+        sessionId: String? = nil,
+        gameId: String? = nil,
+        gameName: String? = nil,
+        totalSpins: Int? = nil,
+        spinCount: Int? = nil,
+        currentBankroll: Double? = nil,
+        initialBankroll: Double? = nil,
+        currentBet: Double? = nil
+    ) {
+        self.sessionId = sessionId
+        self.gameId = gameId
+        self.gameName = gameName
+        self.totalSpins = totalSpins
+        self.spinCount = spinCount
+        self.currentBankroll = currentBankroll
+        self.initialBankroll = initialBankroll
+        self.currentBet = currentBet
+    }
 
     public var resolvedSpinCount: Int {
         totalSpins ?? spinCount ?? 0
@@ -463,6 +574,26 @@ public struct RiskMetrics: Codable, Sendable, Equatable {
     public let drawdownPercent: Double?
     public let remainingBankroll: Double?
 
+    public init(
+        warning: String? = nil,
+        warnings: [String]? = nil,
+        level: String? = nil,
+        riskLevel: String? = nil,
+        stopLossTriggered: Bool? = nil,
+        shouldStopSession: Bool? = nil,
+        drawdownPercent: Double? = nil,
+        remainingBankroll: Double? = nil
+    ) {
+        self.warning = warning
+        self.warnings = warnings
+        self.level = level
+        self.riskLevel = riskLevel
+        self.stopLossTriggered = stopLossTriggered
+        self.shouldStopSession = shouldStopSession
+        self.drawdownPercent = drawdownPercent
+        self.remainingBankroll = remainingBankroll
+    }
+
     public var resolvedWarning: String? {
         if let warning, !warning.isEmpty { return warning }
         return warnings?.first
@@ -481,6 +612,9 @@ public struct AnalysisSnapshot: Codable, Sendable, Equatable {
     public let rtpVolatility: RtpVolatilityMetrics?
     public let risk: RiskMetrics?
     public let riskManagement: RiskMetrics?
+    public let perSymbolStats: [SymbolWinStatPayload]?
+    public let spinHistory: [SpinOutcomeItem]?
+    public let nextSpinForecast: NextSpinForecastPayload?
 
     public init(
         session: SessionInfo? = nil,
@@ -489,7 +623,10 @@ public struct AnalysisSnapshot: Codable, Sendable, Equatable {
         scatterBonus: ScatterBonusMetrics? = nil,
         rtpVolatility: RtpVolatilityMetrics? = nil,
         risk: RiskMetrics? = nil,
-        riskManagement: RiskMetrics? = nil
+        riskManagement: RiskMetrics? = nil,
+        perSymbolStats: [SymbolWinStatPayload]? = nil,
+        spinHistory: [SpinOutcomeItem]? = nil,
+        nextSpinForecast: NextSpinForecastPayload? = nil
     ) {
         self.session = session
         self.recommendation = recommendation
@@ -498,6 +635,9 @@ public struct AnalysisSnapshot: Codable, Sendable, Equatable {
         self.rtpVolatility = rtpVolatility
         self.risk = risk ?? riskManagement
         self.riskManagement = riskManagement
+        self.perSymbolStats = perSymbolStats
+        self.spinHistory = spinHistory
+        self.nextSpinForecast = nextSpinForecast
     }
 
     public var resolvedRisk: RiskMetrics? {
@@ -526,6 +666,9 @@ public struct SessionAnalysisResponse: Codable, Sendable {
     public let rtpVolatility: RtpVolatilityMetrics?
     public let risk: RiskMetrics?
     public let riskManagement: RiskMetrics?
+    public let perSymbolStats: [SymbolWinStatPayload]?
+    public let spinHistory: [SpinOutcomeItem]?
+    public let nextSpinForecast: NextSpinForecastPayload?
     public let analysis: AnalysisSnapshot?
 
     public func resolvedSnapshot() -> AnalysisSnapshot {
@@ -536,7 +679,10 @@ public struct SessionAnalysisResponse: Codable, Sendable {
                 simpleDecision: analysis.resolvedSimpleDecision ?? simpleDecision ?? recommendation?.simpleDecision,
                 scatterBonus: analysis.scatterBonus ?? scatterBonus,
                 rtpVolatility: analysis.rtpVolatility ?? rtpVolatility,
-                risk: analysis.resolvedRisk ?? risk ?? riskManagement
+                risk: analysis.resolvedRisk ?? risk ?? riskManagement,
+                perSymbolStats: analysis.perSymbolStats ?? perSymbolStats,
+                spinHistory: analysis.spinHistory ?? spinHistory,
+                nextSpinForecast: analysis.nextSpinForecast ?? nextSpinForecast
             )
         }
         return AnalysisSnapshot(
@@ -545,7 +691,10 @@ public struct SessionAnalysisResponse: Codable, Sendable {
             simpleDecision: simpleDecision ?? recommendation?.simpleDecision,
             scatterBonus: scatterBonus,
             rtpVolatility: rtpVolatility,
-            risk: risk ?? riskManagement
+            risk: risk ?? riskManagement,
+            perSymbolStats: perSymbolStats,
+            spinHistory: spinHistory,
+            nextSpinForecast: nextSpinForecast
         )
     }
 }
@@ -566,7 +715,7 @@ public enum StateFormatter {
         guard let value else { return "--" }
         let formatter = NumberFormatter()
         formatter.numberStyle = .decimal
-        formatter.maximumFractionDigits = 0
-        return formatter.string(from: NSNumber(value: value)) ?? "\(Int(value))"
+        formatter.maximumFractionDigits = 2
+        return formatter.string(from: NSNumber(value: value)) ?? "\(value)"
     }
 }

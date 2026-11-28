@@ -1,8 +1,17 @@
 import { cropFrame } from '../codec/image-codec.js';
 
+const DEFAULT_FALLBACK_ROIS = {
+  reelGrid: { x: 0.14, y: 0.18, width: 0.72, height: 0.62 },
+  betAmount: { x: 0.12, y: 0.87, width: 0.18, height: 0.09 },
+  winAmount: { x: 0.41, y: 0.87, width: 0.18, height: 0.09 },
+  balance: { x: 0.70, y: 0.87, width: 0.20, height: 0.09 },
+  freeSpinCounter: { x: 0.78, y: 0.03, width: 0.16, height: 0.07 },
+};
+
 /**
- * Default slot game profiles with window title patterns, visual color-layout
- * fingerprints, reel grid dimensions, mechanics metadata, and normalized UI ROIs.
+ * Default slot game profiles (14 profiles covering PG Soft, Pragmatic Play, JILI, and demo)
+ * with window title patterns, visual color-layout fingerprints, reel grid dimensions,
+ * mechanics metadata, and normalized UI ROIs.
  */
 export const DEFAULT_GAME_PROFILES = [
   {
@@ -20,11 +29,8 @@ export const DEFAULT_GAME_PROFILES = [
       minAspect: 1.2,
       maxAspect: 2.2,
       colorAnchors: [
-        // Top header banner (deep royal indigo/navy)
         { roi: { x: 0.05, y: 0.02, width: 0.9, height: 0.08 }, rgb: [22, 28, 64], tolerance: 55 },
-        // Bottom HUD control bar (charcoal slate)
         { roi: { x: 0.05, y: 0.86, width: 0.9, height: 0.12 }, rgb: [18, 22, 34], tolerance: 55 },
-        // Reel frame background (dark mahogany/obsidian)
         { roi: { x: 0.16, y: 0.16, width: 0.68, height: 0.04 }, rgb: [42, 24, 58], tolerance: 65 },
       ],
     },
@@ -36,6 +42,54 @@ export const DEFAULT_GAME_PROFILES = [
       freeSpinCounter: { x: 0.78, y: 0.03, width: 0.16, height: 0.07 },
       buyFeatureCost: { x: 0.02, y: 0.35, width: 0.12, height: 0.14 },
     },
+  },
+  {
+    gameId: 'PG-MahjongWays1',
+    gameName: 'Mahjong Ways',
+    provider: 'PG Soft',
+    layout: { cols: 5, rows: 5, rowCounts: [4, 5, 5, 5, 4] },
+    reelLayout: '4-5-5-5-4',
+    hasBuyFeature: false,
+    isCascadingGame: true,
+    aliases: ['Mahjong Ways 1', 'Đường Mạt Chược 1', 'DuongMatChuoc1'],
+    theoreticalRtp: 0.9692,
+    windowTitlePatterns: [
+      /mahjong\s*ways\s*1\b/i,
+      /đường\s*mạt\s*chược\s*1\b/i,
+      /duong\s*mat\s*chuoc\s*1\b/i,
+      /pg-mahjongways1/i,
+    ],
+    visualSignature: { minAspect: 0.4, maxAspect: 2.2, colorAnchors: [] },
+    rois: { ...DEFAULT_FALLBACK_ROIS },
+  },
+  {
+    gameId: 'PG-Mahjong',
+    gameName: 'Mahjong Ways 2',
+    provider: 'PG Soft',
+    layout: { cols: 5, rows: 5, rowCounts: [4, 5, 5, 5, 4] },
+    reelLayout: '4-5-5-5-4',
+    hasBuyFeature: false,
+    isCascadingGame: true,
+    aliases: ['PG-MahjongWays2', 'MahjongWays2', 'Đường Mạt Chược 2', 'DuongMatChuoc2'],
+    theoreticalRtp: 0.9695,
+    windowTitlePatterns: [
+      /mahjong\s*ways\s*2/i,
+      /đường\s*mạt\s*chược\s*2/i,
+      /duong\s*mat\s*chuoc\s*2/i,
+      /mahjong\s*ways(?!\s*1\b)/i,
+      /đường\s*mạt\s*chược(?!\s*1\b)/i,
+      /pg\s*soft.*mahjong/i,
+      /pg-mahjong(?!ways1)/i,
+    ],
+    visualSignature: {
+      minAspect: 0.45,
+      maxAspect: 2.1,
+      colorAnchors: [
+        { roi: { x: 0.1, y: 0.02, width: 0.8, height: 0.08 }, rgb: [16, 78, 56], tolerance: 60 },
+        { roi: { x: 0.05, y: 0.86, width: 0.9, height: 0.12 }, rgb: [14, 34, 28], tolerance: 60 },
+      ],
+    },
+    rois: { ...DEFAULT_FALLBACK_ROIS },
   },
   {
     gameId: 'PP-Gates',
@@ -52,9 +106,7 @@ export const DEFAULT_GAME_PROFILES = [
       minAspect: 1.25,
       maxAspect: 2.2,
       colorAnchors: [
-        // Olympus purple-gold sky header
         { roi: { x: 0.1, y: 0.02, width: 0.8, height: 0.08 }, rgb: [74, 38, 112], tolerance: 60 },
-        // Dark marble HUD footer
         { roi: { x: 0.05, y: 0.86, width: 0.9, height: 0.12 }, rgb: [26, 20, 42], tolerance: 60 },
       ],
     },
@@ -68,38 +120,37 @@ export const DEFAULT_GAME_PROFILES = [
     },
   },
   {
-    gameId: 'PG-Mahjong',
-    gameName: 'Mahjong Ways 2',
-    provider: 'PG Soft',
-    layout: { cols: 5, rows: 5, rowCounts: [4, 5, 5, 5, 4] },
-    reelLayout: '4-5-5-5-4',
-    hasBuyFeature: false,
+    gameId: 'PP-SweetBonanza',
+    gameName: 'Sweet Bonanza',
+    provider: 'Pragmatic Play',
+    layout: { cols: 6, rows: 5 },
+    reelLayout: '6x5',
+    hasBuyFeature: true,
     isCascadingGame: true,
-    aliases: ['PG-MahjongWays2', 'MahjongWays2', 'Đường Mạt Chược 2', 'DuongMatChuoc2'],
-    theoreticalRtp: 0.9695,
-    windowTitlePatterns: [
-      /mahjong\s*ways/i,
-      /đường\s*mạt\s*chược/i,
-      /duong\s*mat\s*chuoc/i,
-      /pg\s*soft.*mahjong/i,
-      /pg-mahjong/i,
-    ],
-    visualSignature: {
-      minAspect: 0.45,
-      maxAspect: 2.1,
-      colorAnchors: [
-        // Emerald jade header
-        { roi: { x: 0.1, y: 0.02, width: 0.8, height: 0.08 }, rgb: [16, 78, 56], tolerance: 60 },
-        // Deep jade/black footer
-        { roi: { x: 0.05, y: 0.86, width: 0.9, height: 0.12 }, rgb: [14, 34, 28], tolerance: 60 },
-      ],
-    },
+    aliases: ['Sweet Bonanza', 'sweet-bonanza'],
+    theoreticalRtp: 0.9648,
+    windowTitlePatterns: [/sweet\s*bonanza/i, /pp-sweetbonanza/i],
+    visualSignature: { minAspect: 0.4, maxAspect: 2.2, colorAnchors: [] },
     rois: {
-      reelGrid: { x: 0.14, y: 0.18, width: 0.72, height: 0.62 },
-      betAmount: { x: 0.12, y: 0.87, width: 0.18, height: 0.09 },
-      winAmount: { x: 0.41, y: 0.87, width: 0.18, height: 0.09 },
-      balance: { x: 0.70, y: 0.87, width: 0.20, height: 0.09 },
-      freeSpinCounter: { x: 0.78, y: 0.03, width: 0.16, height: 0.07 },
+      ...DEFAULT_FALLBACK_ROIS,
+      buyFeatureCost: { x: 0.02, y: 0.28, width: 0.14, height: 0.16 },
+    },
+  },
+  {
+    gameId: 'PP-StarlightPrincess',
+    gameName: 'Starlight Princess',
+    provider: 'Pragmatic Play',
+    layout: { cols: 6, rows: 5 },
+    reelLayout: '6x5',
+    hasBuyFeature: true,
+    isCascadingGame: true,
+    aliases: ['Starlight Princess', 'Công Chúa Ánh Sao'],
+    theoreticalRtp: 0.965,
+    windowTitlePatterns: [/starlight\s*princess/i, /công\s*chúa\s*ánh\s*sao/i, /pp-starlightprincess/i],
+    visualSignature: { minAspect: 0.4, maxAspect: 2.2, colorAnchors: [] },
+    rois: {
+      ...DEFAULT_FALLBACK_ROIS,
+      buyFeatureCost: { x: 0.02, y: 0.28, width: 0.14, height: 0.16 },
     },
   },
   {
@@ -117,21 +168,195 @@ export const DEFAULT_GAME_PROFILES = [
       minAspect: 0.5,
       maxAspect: 2.1,
       colorAnchors: [
-        // Crimson-gold casino header
         { roi: { x: 0.1, y: 0.02, width: 0.8, height: 0.08 }, rgb: [96, 18, 28], tolerance: 60 },
-        // Dark velvet footer
         { roi: { x: 0.05, y: 0.86, width: 0.9, height: 0.12 }, rgb: [30, 14, 20], tolerance: 60 },
       ],
     },
+    rois: { ...DEFAULT_FALLBACK_ROIS },
+  },
+  {
+    gameId: 'PG-FortuneTiger',
+    gameName: 'Fortune Tiger',
+    provider: 'PG Soft',
+    layout: { cols: 3, rows: 3 },
+    reelLayout: '3x3',
+    hasBuyFeature: false,
+    isCascadingGame: false,
+    aliases: ['Fortune Tiger', 'Hổ Tài Lộc'],
+    theoreticalRtp: 0.9681,
+    windowTitlePatterns: [/fortune\s*tiger/i, /hổ\s*tài\s*lộc/i, /pg-fortunetiger/i],
+    visualSignature: { minAspect: 0.4, maxAspect: 2.2, colorAnchors: [] },
+    rois: { ...DEFAULT_FALLBACK_ROIS },
+  },
+  {
+    gameId: 'PG-FortuneOx',
+    gameName: 'Fortune Ox',
+    provider: 'PG Soft',
+    layout: { cols: 3, rows: 4, rowCounts: [3, 4, 3] },
+    reelLayout: '3-4-3',
+    hasBuyFeature: false,
+    isCascadingGame: false,
+    aliases: ['Fortune Ox', 'Trâu Tài Lộc'],
+    theoreticalRtp: 0.9675,
+    windowTitlePatterns: [/fortune\s*ox/i, /trâu\s*tài\s*lộc/i, /pg-fortuneox/i],
+    visualSignature: { minAspect: 0.4, maxAspect: 2.2, colorAnchors: [] },
+    rois: { ...DEFAULT_FALLBACK_ROIS },
+  },
+  {
+    gameId: 'PG-FortuneRabbit',
+    gameName: 'Fortune Rabbit',
+    provider: 'PG Soft',
+    layout: { cols: 3, rows: 4, rowCounts: [3, 4, 3] },
+    reelLayout: '3-4-3',
+    hasBuyFeature: false,
+    isCascadingGame: false,
+    aliases: ['Fortune Rabbit', 'Thỏ Tài Lộc'],
+    theoreticalRtp: 0.9675,
+    windowTitlePatterns: [/fortune\s*rabbit/i, /thỏ\s*tài\s*lộc/i, /pg-fortunerabbit/i],
+    visualSignature: { minAspect: 0.4, maxAspect: 2.2, colorAnchors: [] },
+    rois: { ...DEFAULT_FALLBACK_ROIS },
+  },
+  {
+    gameId: 'PG-WildBandito',
+    gameName: 'Wild Bandito',
+    provider: 'PG Soft',
+    layout: { cols: 5, rows: 4 },
+    reelLayout: '5x4',
+    hasBuyFeature: false,
+    isCascadingGame: true,
+    aliases: ['Wild Bandito'],
+    theoreticalRtp: 0.9673,
+    windowTitlePatterns: [/wild\s*bandito/i, /pg-wildbandito/i],
+    visualSignature: { minAspect: 0.4, maxAspect: 2.2, colorAnchors: [] },
+    rois: { ...DEFAULT_FALLBACK_ROIS },
+  },
+  {
+    gameId: 'PG-TreasuresOfAztec',
+    gameName: 'Treasures of Aztec',
+    provider: 'PG Soft',
+    layout: { cols: 6, rows: 5 },
+    reelLayout: '6x5',
+    hasBuyFeature: true,
+    isCascadingGame: true,
+    aliases: ['Treasures of Aztec', 'Kho Báu Aztec', 'Kho Bau Aztec'],
+    theoreticalRtp: 0.9671,
+    windowTitlePatterns: [/treasures\s*of\s*aztec/i, /kho\s*báu\s*aztec/i, /kho\s*bau\s*aztec/i, /pg-treasuresofaztec/i],
+    visualSignature: { minAspect: 0.4, maxAspect: 2.2, colorAnchors: [] },
     rois: {
-      reelGrid: { x: 0.15, y: 0.18, width: 0.70, height: 0.62 },
-      betAmount: { x: 0.12, y: 0.87, width: 0.18, height: 0.09 },
-      winAmount: { x: 0.41, y: 0.87, width: 0.18, height: 0.09 },
-      balance: { x: 0.70, y: 0.87, width: 0.20, height: 0.09 },
-      freeSpinCounter: { x: 0.78, y: 0.03, width: 0.16, height: 0.07 },
+      ...DEFAULT_FALLBACK_ROIS,
+      buyFeatureCost: { x: 0.02, y: 0.28, width: 0.14, height: 0.16 },
     },
   },
+  {
+    gameId: 'PP-SugarRush',
+    gameName: 'Sugar Rush',
+    provider: 'Pragmatic Play',
+    layout: { cols: 7, rows: 7 },
+    reelLayout: '7x7',
+    hasBuyFeature: true,
+    isCascadingGame: true,
+    aliases: ['Sugar Rush'],
+    theoreticalRtp: 0.965,
+    windowTitlePatterns: [/sugar\s*rush/i, /pp-sugarrush/i],
+    visualSignature: { minAspect: 0.4, maxAspect: 2.2, colorAnchors: [] },
+    rois: {
+      ...DEFAULT_FALLBACK_ROIS,
+      buyFeatureCost: { x: 0.02, y: 0.28, width: 0.14, height: 0.16 },
+    },
+  },
+  {
+    gameId: 'JILI-BoxingKing',
+    gameName: 'Boxing King',
+    provider: 'JILI',
+    layout: { cols: 5, rows: 4 },
+    reelLayout: '5x4',
+    hasBuyFeature: false,
+    isCascadingGame: true,
+    aliases: ['Boxing King', 'Quyền Vương'],
+    theoreticalRtp: 0.965,
+    windowTitlePatterns: [/boxing\s*king/i, /quyền\s*vương/i, /jili-boxingking/i],
+    visualSignature: { minAspect: 0.4, maxAspect: 2.2, colorAnchors: [] },
+    rois: { ...DEFAULT_FALLBACK_ROIS },
+  },
 ];
+
+const GENERIC_TITLE_IGNORE_PATTERNS = [
+  /^(google\s*chrome|chrome|microsoft\s*edge|edge|safari|mozilla\s*firefox|firefox|brave|opera|cốc\s*cốc|coccoc)$/i,
+  /^(navigation|new\s*tab|tab\s*mới|untitled|about:blank|loading|home|menu|settings?|slot\s*intel)$/i,
+  /^(shbet|hi88|jun88|789bet|kubet|go88|sunwin|casino|nổ\s*hũ|no\s*hu|slot)$/i,
+  /^(số\s*dư|so\s*du|balance|cash|credit|wallet|cược|cuoc|bet|total\s*bet|thắng|thang|win|total\s*win|mua|buy|free\s*spin|freespin|scatter|wild|bonus|spin|quay|auto|autoplay|turbo|grand|major|minor|mini|jackpot)$/i,
+];
+
+const WINDOW_BROWSER_SUFFIX_RE = /\s*[-–|]\s*(google\s*chrome|microsoft\s*edge|mozilla\s*firefox|safari|brave|opera|cốc\s*cốc|coccoc)\b.*$/i;
+const WINDOW_PORTAL_PREFIX_RE = /^(shbet|hi88|jun88|789bet|kubet|go88|sunwin|navigation)\s*[-–|:]\s*/i;
+
+function normalizeFold(text) {
+  return String(text ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[đĐ]/g, 'd')
+    .trim();
+}
+
+function slugifyTitle(text) {
+  return normalizeFold(text)
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 48);
+}
+
+function isGenericOrNoiseLine(rawText) {
+  const clean = String(rawText ?? '').trim();
+  if (!clean || clean.length < 3) return true;
+  // Pure numbers, currency, percentages, timestamps, multipliers
+  if (/^[\d.,:$€£₫đkKmMxX/\s%+-]+$/.test(clean)) return true;
+  if (/^\d{1,2}:\d{2}(\s*[ap]m)?$/i.test(clean)) return true;
+  if (/^(https?:\/\/|localhost\b|\d+\.\d+\.\d+\.\d+)/i.test(clean)) return true;
+
+  const letterCount = (normalizeFold(clean).match(/[a-zA-Z]/g) ?? []).length;
+  if (letterCount < 3) return true;
+
+  for (const pat of GENERIC_TITLE_IGNORE_PATTERNS) {
+    if (pat.test(clean) || pat.test(normalizeFold(clean))) return true;
+  }
+  if (/^(số\s*dư|so\s*du|balance|cược|cuoc|bet|thắng|thang|win|mua|buy|free\s*spin)\s*[:\-]?\s*[\d.,]/i.test(clean)) {
+    return true;
+  }
+  return false;
+}
+
+function cleanWindowTitleCandidate(windowTitle) {
+  let s = String(windowTitle ?? '').trim();
+  if (!s) return '';
+  s = s.replace(WINDOW_BROWSER_SUFFIX_RE, '').trim();
+  // Strip repeated portal/generic segments like "SHBET - Navigation - ..."
+  const parts = s.split(/\s*[-–|]\s*/).map((p) => p.trim()).filter(Boolean);
+  const meaningful = parts.filter((p) => !isGenericOrNoiseLine(p));
+  if (meaningful.length === 0) return '';
+  // Prefer the longest meaningful segment or first non-generic segment
+  return meaningful[0].replace(WINDOW_PORTAL_PREFIX_RE, '').trim();
+}
+
+function isUniformFrame(frame) {
+  if (!frame?.data || frame.format === 'ocr') return false;
+  const len = frame.data.length;
+  if (len < 16) return true;
+  const r0 = frame.data[0];
+  const g0 = frame.data[1];
+  const b0 = frame.data[2];
+  const step = Math.max(4, Math.floor(len / 200) & ~3);
+  for (let i = 0; i < len; i += step) {
+    if (
+      Math.abs(frame.data[i] - r0) > 4 ||
+      Math.abs(frame.data[i + 1] - g0) > 4 ||
+      Math.abs(frame.data[i + 2] - b0) > 4
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
 
 function computeMeanRgb(frame, roi) {
   const crop = cropFrame(frame, roi);
@@ -194,9 +419,9 @@ function mergeRois(baseRois, roiOverrides) {
 }
 
 /**
- * Identifies active slot games from window title patterns + visual color-layout fingerprints,
- * and supports explicit `gameHint` + per-frame `roiOverrides` for live browser/desktop capture.
- * Never guesses across games when confidence is low or signals conflict.
+ * Identifies active slot games from window title patterns, OCR text lines, and visual color-layout
+ * fingerprints, auto-derives `auto-<slug>` IDs for new unrecognized slot titles, preserves active
+ * games across spin frames omitting the title banner, and supports explicit `gameHint` + `roiOverrides`.
  */
 export class GameDetector {
   /**
@@ -212,6 +437,7 @@ export class GameDetector {
     this.minMargin = options.minMargin ?? 0.10;
     this.profiles = new Map();
     this.aliasMap = new Map();
+    this.activeGamesBySession = new Map();
 
     if (options.useDefaultProfiles !== false) {
       for (const p of DEFAULT_GAME_PROFILES) {
@@ -263,29 +489,51 @@ export class GameDetector {
   }
 
   /**
-   * Detect the active slot game for a decoded RGBA frame + optional window title, gameHint, and roiOverrides.
-   * @param {{ width: number, height: number, data: Uint8Array }} frame
-   * @param {{ windowTitle?: string, gameHint?: string, hintedGameId?: string, roiOverrides?: Record<string, object> }} [context]
+   * Clear remembered active game state (optionally scoped by sessionId).
+   * @param {string} [sessionId]
+   */
+  resetActiveGame(sessionId = null) {
+    if (sessionId) {
+      this.activeGamesBySession.delete(sessionId);
+    } else {
+      this.activeGamesBySession.clear();
+    }
+  }
+
+  /**
+   * Detect the active slot game for a decoded RGBA or OCR frame.
+   * @param {{ width: number, height: number, data: Uint8Array|null, format?: string }} frame
+   * @param {{
+   *   windowTitle?: string,
+   *   gameHint?: string,
+   *   hintedGameId?: string,
+   *   roiOverrides?: Record<string, object>,
+   *   ocrLines?: Array<{ text: string, x?: number, y?: number, width?: number, height?: number }>,
+   *   sessionId?: string,
+   *   previousGame?: object,
+   *   preservePrevious?: boolean
+   * }} [context]
    */
   detect(frame, context = {}) {
     const windowTitle = String(context.windowTitle ?? '').trim();
-    const ocrText = Array.isArray(context.ocrLines)
-      ? context.ocrLines.map((l) => String(l?.text ?? '')).join(' ')
-      : '';
+    const ocrLines = Array.isArray(context.ocrLines) ? context.ocrLines : [];
+    const ocrText = ocrLines.map((l) => String(l?.text ?? '')).join(' ');
     const titleAndPageText = [windowTitle, ocrText].filter(Boolean).join(' ');
     const rawHint = String(context.gameHint ?? context.hintedGameId ?? '').trim();
     const roiOverrides = context.roiOverrides ?? null;
+    const sessionKey = context.sessionId ?? '__default__';
     const aspect = frame.height > 0 ? frame.width / frame.height : 0;
 
-    // Explicit user game selection (e.g. from browser getDisplayMedia UI selector)
+    // 1. Explicit user game selection
     if (rawHint && rawHint.toLowerCase() !== 'auto' && rawHint.toLowerCase() !== 'unknown') {
       const hintedProfile = this.getProfile(rawHint);
       if (hintedProfile) {
         const visualResult = this.#scoreVisual(hintedProfile, frame, aspect);
         const { rois, applied } = mergeRois(hintedProfile.rois, roiOverrides);
         const conf = Number((0.72 + 0.28 * visualResult.score).toFixed(4));
-        return {
+        const res = {
           recognized: true,
+          autoDiscovered: false,
           gameId: hintedProfile.gameId,
           gameName: hintedProfile.gameName,
           provider: hintedProfile.provider,
@@ -304,11 +552,13 @@ export class GameDetector {
             margin: 1,
           },
         };
+        this.activeGamesBySession.set(sessionKey, res);
+        return res;
       }
     }
 
+    // 2. Known profile matching via title + ocrLines + visual anchors
     const candidates = [];
-
     for (const profile of this.profiles.values()) {
       const titleScore = this.#scoreTitle(profile, titleAndPageText);
       const visualResult = this.#scoreVisual(profile, frame, aspect);
@@ -360,76 +610,171 @@ export class GameDetector {
     candidates.sort((a, b) => b.score - a.score);
     const best = candidates[0];
     const second = candidates[1];
+    const conflicted = candidates.find((c) => c.conflict);
 
-    if (!best || best.conflict || !best.aspectOk || best.score < this.minConfidence) {
+    if (conflicted) {
+      return this.#unknownResult(
+        Math.min(best?.score ?? 0.25, 0.49),
+        'Window title and visual layout fingerprint conflict',
+        candidates
+      );
+    }
+
+    if (best && best.aspectOk && best.score >= this.minConfidence) {
+      const margin = second ? best.score - second.score : 1;
+      if (margin < this.minMargin) {
+        return this.#unknownResult(
+          best.score * 0.5,
+          `Ambiguous game match between ${best.profile.gameId} and ${second.profile.gameId}`,
+          candidates
+        );
+      }
+
+      const { rois, applied } = mergeRois(best.profile.rois, roiOverrides);
+      const res = {
+        recognized: true,
+        autoDiscovered: false,
+        gameId: best.profile.gameId,
+        gameName: best.profile.gameName,
+        provider: best.profile.provider,
+        layout: { ...best.profile.layout },
+        reelLayout: best.profile.reelLayout,
+        hasBuyFeature: Boolean(best.profile.hasBuyFeature),
+        isCascadingGame: Boolean(best.profile.isCascadingGame),
+        theoreticalRtp: best.profile.theoreticalRtp ?? null,
+        rois,
+        roiOverridesApplied: applied,
+        confidence: best.score,
+        matchDetails: {
+          titleScore: best.titleScore,
+          visualScore: best.visualScore,
+          margin: Number(margin.toFixed(4)),
+        },
+      };
+      this.activeGamesBySession.set(sessionKey, res);
+      return res;
+    }
+
+    // 3. Auto-discover unrecognized slot title from top header OCR lines or windowTitle
+    const knownTitleMatched = candidates.some((c) => c.titleScore >= 0.8);
+    const discovered = !knownTitleMatched
+      ? this.#autoDiscoverTitle(frame, windowTitle, ocrLines, roiOverrides)
+      : null;
+    if (discovered) {
+      this.activeGamesBySession.set(sessionKey, discovered);
+      return discovered;
+    }
+
+    // 4. Preserve active recognized game when spin frames temporarily omit the title banner
+    const prevGame = context.previousGame ?? this.activeGamesBySession.get(sessionKey) ?? null;
+    const hasSessionOrHudSignal = Boolean(
+      context.previousGame ||
+      context.sessionId ||
+      ocrLines.length > 0
+    );
+    if (
+      context.preservePrevious !== false &&
+      prevGame?.recognized &&
+      hasSessionOrHudSignal &&
+      !isUniformFrame(frame)
+    ) {
+      const { rois, applied } = mergeRois(prevGame.rois, roiOverrides);
       return {
-        recognized: false,
-        gameId: 'unknown',
-        gameName: 'Unknown Game',
-        provider: 'unknown',
-        layout: null,
-        reelLayout: null,
-        hasBuyFeature: false,
-        isCascadingGame: false,
-        theoreticalRtp: null,
-        rois: null,
-        roiOverridesApplied: false,
-        confidence: best ? Number(Math.min(best.score, 0.49).toFixed(4)) : 0,
-        reason: best?.conflict
-          ? 'Window title and visual layout fingerprint conflict'
-          : 'No game profile met minimum detection confidence',
-        candidates: candidates.slice(0, 3).map((c) => ({
-          gameId: c.profile.gameId,
-          score: c.score,
-          titleScore: c.titleScore,
-          visualScore: c.visualScore,
-        })),
+        ...prevGame,
+        rois,
+        roiOverridesApplied: applied || prevGame.roiOverridesApplied,
+        preservedFromPrevious: true,
+        confidence: Number(Math.max(0.58, prevGame.confidence * 0.92).toFixed(4)),
+        matchDetails: {
+          ...(prevGame.matchDetails ?? {}),
+          preservedFromPrevious: true,
+        },
       };
     }
 
-    const margin = second ? best.score - second.score : 1;
-    if (margin < this.minMargin) {
-      return {
-        recognized: false,
-        gameId: 'unknown',
-        gameName: 'Unknown Game',
-        provider: 'unknown',
-        layout: null,
-        reelLayout: null,
-        hasBuyFeature: false,
-        isCascadingGame: false,
-        theoreticalRtp: null,
-        rois: null,
-        roiOverridesApplied: false,
-        confidence: Number((best.score * 0.5).toFixed(4)),
-        reason: `Ambiguous game match between ${best.profile.gameId} and ${second.profile.gameId}`,
-        candidates: candidates.slice(0, 3).map((c) => ({
-          gameId: c.profile.gameId,
-          score: c.score,
-        })),
-      };
+    return this.#unknownResult(
+      best ? Math.min(best.score, 0.49) : 0,
+      'No game profile met minimum detection confidence',
+      candidates
+    );
+  }
+
+  #autoDiscoverTitle(frame, windowTitle, ocrLines, roiOverrides) {
+    const imgH = frame?.height > 0 ? frame.height : 720;
+    const headerThresholdY = imgH * 0.28;
+
+    // Prefer top header OCR lines first
+    const headerLines = ocrLines
+      .filter((l) => {
+        const hasY = typeof l?.y === 'number' && Number.isFinite(l.y);
+        return !hasY || l.y <= headerThresholdY;
+      })
+      .map((l) => String(l?.text ?? '').trim())
+      .filter((text) => !isGenericOrNoiseLine(text));
+
+    let rawCandidate = headerLines[0] ?? '';
+    let source = 'header-ocr';
+
+    if (!rawCandidate && windowTitle) {
+      const cleanedWin = cleanWindowTitleCandidate(windowTitle);
+      if (cleanedWin && !isGenericOrNoiseLine(cleanedWin)) {
+        rawCandidate = cleanedWin;
+        source = 'window-title';
+      }
     }
 
-    const { rois, applied } = mergeRois(best.profile.rois, roiOverrides);
+    if (!rawCandidate) return null;
+
+    const slug = slugifyTitle(rawCandidate);
+    if (!slug || slug.length < 3) return null;
+
+    const gameId = `auto-${slug}`;
+    const { rois, applied } = mergeRois(DEFAULT_FALLBACK_ROIS, roiOverrides);
 
     return {
       recognized: true,
-      gameId: best.profile.gameId,
-      gameName: best.profile.gameName,
-      provider: best.profile.provider,
-      layout: { ...best.profile.layout },
-      reelLayout: best.profile.reelLayout,
-      hasBuyFeature: Boolean(best.profile.hasBuyFeature),
-      isCascadingGame: Boolean(best.profile.isCascadingGame),
-      theoreticalRtp: best.profile.theoreticalRtp ?? null,
+      autoDiscovered: true,
+      gameId,
+      gameName: rawCandidate,
+      provider: 'auto-discovered',
+      layout: { cols: 5, rows: 3 },
+      reelLayout: '5x3',
+      hasBuyFeature: true,
+      isCascadingGame: false,
+      theoreticalRtp: null,
       rois,
       roiOverridesApplied: applied,
-      confidence: best.score,
+      confidence: 0.62,
       matchDetails: {
-        titleScore: best.titleScore,
-        visualScore: best.visualScore,
-        margin: Number(margin.toFixed(4)),
+        autoDiscovered: true,
+        source,
+        rawCandidate,
       },
+    };
+  }
+
+  #unknownResult(confidence, reason, candidates) {
+    return {
+      recognized: false,
+      autoDiscovered: false,
+      gameId: 'unknown',
+      gameName: 'Unknown Game',
+      provider: 'unknown',
+      layout: null,
+      reelLayout: null,
+      hasBuyFeature: false,
+      isCascadingGame: false,
+      theoreticalRtp: null,
+      rois: null,
+      roiOverridesApplied: false,
+      confidence: Number(confidence.toFixed(4)),
+      reason,
+      candidates: candidates.slice(0, 3).map((c) => ({
+        gameId: c.profile.gameId,
+        score: c.score,
+        titleScore: c.titleScore,
+        visualScore: c.visualScore,
+      })),
     };
   }
 

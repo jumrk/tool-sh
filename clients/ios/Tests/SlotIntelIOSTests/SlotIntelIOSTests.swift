@@ -1,4 +1,7 @@
 import XCTest
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
 @testable import SlotIntelIOS
 
 final class SlotIntelIOSTests: XCTestCase {
@@ -49,7 +52,7 @@ final class SlotIntelIOSTests: XCTestCase {
         }
     }
 
-    func testDecodesLiveServerPresenterPayloadWithSimpleDecisionAndNestedObjects() throws {
+    func testDecodesLiveServerPresenterPayloadWithSimpleDecisionPerSymbolAndForecast() throws {
         let presenterJson = """
         {
           "ok": true,
@@ -57,7 +60,8 @@ final class SlotIntelIOSTests: XCTestCase {
             "sessionId": "srv-ios-1",
             "gameId": "PG-MahjongWays2",
             "gameName": "Đường Mạt Chược 2",
-            "totalSpins": 40
+            "totalSpins": 40,
+            "currentBet": 10000
           },
           "simpleDecision": {
             "betAction": "GIẢM TIỀN",
@@ -66,6 +70,36 @@ final class SlotIntelIOSTests: XCTestCase {
             "buyBonusDecision": "GAME KHÔNG CÓ MUA HŨ",
             "maxSafeBuyPrice": 0,
             "plainReason": "Drawdown đang tăng, giảm về 2.000đ để giữ vốn."
+          },
+          "perSymbolStats": [
+            {
+              "symbol": "IMG-Vàng",
+              "colorHex": "#FACC15",
+              "appearances": 24,
+              "appearanceRatePct": 60.0,
+              "winningSpinsWithSymbol": 12,
+              "winRateWhenPresentPct": 50.0,
+              "avgWinWhenPresent": 14000,
+              "avgNetWhenPresent": 4000
+            }
+          ],
+          "spinHistory": [
+            {
+              "spinIndex": 40,
+              "betAmount": 10000,
+              "winAmount": 20000,
+              "netAmount": 10000,
+              "outcomeLabel": "ĂN",
+              "scatterCount": 1,
+              "symbolsSummary": "IMG-Vàng×3"
+            }
+          ],
+          "nextSpinForecast": {
+            "estimatedWinProbPct": 31.8,
+            "estimatedScatterProbPct": 9.6,
+            "expectedReturnRatio": 0.92,
+            "calibrationBrierScore": 0.21,
+            "uncertaintyNote": "RNG độc lập"
           },
           "recommendation": {
             "predictionId": "pred-live-40",
@@ -111,6 +145,10 @@ final class SlotIntelIOSTests: XCTestCase {
         XCTAssertEqual(snapshot.resolvedSimpleDecision?.safeBetRange?.min, 1000)
         XCTAssertEqual(snapshot.resolvedSimpleDecision?.safeBetRange?.max, 5000)
         XCTAssertEqual(snapshot.resolvedSimpleDecision?.buyBonusDecision, "GAME KHÔNG CÓ MUA HŨ")
+        XCTAssertEqual(snapshot.perSymbolStats?.first?.symbol, "IMG-Vàng")
+        XCTAssertEqual(snapshot.perSymbolStats?.first?.winRateWhenPresentPct ?? 0, 50.0, accuracy: 0.01)
+        XCTAssertEqual(snapshot.spinHistory?.first?.outcomeLabel, "ĂN")
+        XCTAssertEqual(snapshot.nextSpinForecast?.estimatedWinProbPct ?? 0, 31.8, accuracy: 0.01)
         XCTAssertEqual(snapshot.recommendation?.parsedStatus, .reduceBet)
         XCTAssertEqual(snapshot.recommendation?.expectedRisk, "Mức HIGH • Nguy cơ cháy vốn: 35.0%")
         XCTAssertEqual(snapshot.recommendation?.dataAdequacy, "Trung bình")
@@ -161,17 +199,106 @@ final class SlotIntelIOSTests: XCTestCase {
         XCTAssertEqual(lines?.first?["text"] as? String, "Số dư 100,000")
     }
 
-    func testStandaloneOcrExtractorParsesVietnameseEnglishNumbersAndEmitsSpins() throws {
+    #if canImport(CoreGraphics)
+    func testOnDeviceSymbolVisionAnalyzerClassifiesSyntheticReelGridAndDetectsMotion() throws {
+        let analyzer = OnDeviceSymbolVisionAnalyzer()
+        let img1 = makeSyntheticReelImage(width: 500, height: 600, shiftColors: false)
+        let img2 = makeSyntheticReelImage(width: 500, height: 600, shiftColors: true)
+
+        let grid1 = analyzer.analyze(cgImage: img1, cols: 5, rows: 3)
+        XCTAssertNotNil(grid1)
+        XCTAssertEqual(grid1?.cells.count, 15)
+        XCTAssertFalse(grid1?.hasReelMotion ?? true)
+        XCTAssertTrue((grid1?.symbolCounts["IMG-Vàng"] ?? 0) >= 3)
+        XCTAssertTrue((grid1?.symbolCounts["IMG-Đỏ"] ?? 0) >= 3)
+        XCTAssertTrue((grid1?.symbolCounts["IMG-XanhLá"] ?? 0) >= 3)
+        XCTAssertEqual(grid1?.symbolColors["IMG-Vàng"], "#FACC15")
+
+        // Identical frame -> no reel motion
+        let grid1Repeat = analyzer.analyze(cgImage: img1, cols: 5, rows: 3)
+        XCTAssertFalse(grid1Repeat?.hasReelMotion ?? true)
+
+        // Shifted frame -> reel motion detected
+        let grid2 = analyzer.analyze(cgImage: img2, cols: 5, rows: 3)
+        XCTAssertTrue(grid2?.hasReelMotion ?? false)
+        XCTAssertGreaterThan(grid2?.motionDelta ?? 0, 0.08)
+    }
+
+    private func makeSyntheticReelImage(width: Int, height: Int, shiftColors: Bool) -> CGImage {
+        let colorSpace = CGColorSpaceCreateDeviceRGB()
+        let bitmapInfo = CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue
+        let ctx = CGContext(
+            data: nil,
+            width: width,
+            height: height,
+            bitsPerComponent: 8,
+            bytesPerRow: width * 4,
+            space: colorSpace,
+            bitmapInfo: bitmapInfo
+        )!
+
+        ctx.setFillColor(CGColor(red: 0.08, green: 0.08, blue: 0.12, alpha: 1.0))
+        ctx.fill(CGRect(x: 0, y: 0, width: width, height: height))
+
+        let cropX = Double(width) * 0.08
+        let cropY = Double(height) * 0.18
+        let cropW = Double(width) * 0.84
+        let cropH = Double(height) * 0.57
+        let cellW = cropW / 5.0
+        let cellH = cropH / 3.0
+
+        let palette: [(Double, Double, Double)] = [
+            (0.95, 0.82, 0.10), // IMG-Vàng
+            (0.92, 0.18, 0.18), // IMG-Đỏ
+            (0.15, 0.80, 0.30), // IMG-XanhLá
+            (0.18, 0.48, 0.95), // IMG-XanhDương
+            (0.68, 0.25, 0.90)  // IMG-Tím
+        ]
+
+        for r in 0..<3 {
+            for c in 0..<5 {
+                let colorIdx = (c + (shiftColors ? 2 : 0)) % palette.count
+                let rgb = palette[colorIdx]
+                ctx.setFillColor(CGColor(red: rgb.0, green: rgb.1, blue: rgb.2, alpha: 1.0))
+                // CGContext origin is bottom-left; top-cropped CGImage maps cleanly since palette repeats across rows
+                let rect = CGRect(
+                    x: cropX + Double(c) * cellW + 2,
+                    y: cropY + Double(r) * cellH + 2,
+                    width: cellW - 4,
+                    height: cellH - 4
+                )
+                ctx.fill(rect)
+            }
+        }
+        return ctx.makeImage()!
+    }
+    #endif
+
+    func testStandaloneOcrExtractorCovers13GamesAutoDiscoveryAndPreservesActiveGame() throws {
+        XCTAssertGreaterThanOrEqual(StandaloneGameProfile.knownProfiles.count, 13)
         XCTAssertEqual(StandaloneOcrExtractor.parseFlexibleNumber("14.13") ?? 0, 14.13, accuracy: 0.001)
         XCTAssertEqual(StandaloneOcrExtractor.parseFlexibleNumber("1,000") ?? 0, 1000.0, accuracy: 0.001)
         XCTAssertEqual(StandaloneOcrExtractor.parseFlexibleNumber("1.000đ") ?? 0, 1000.0, accuracy: 0.001)
         XCTAssertEqual(StandaloneOcrExtractor.parseFlexibleNumber("10,000.50") ?? 0, 10000.50, accuracy: 0.001)
 
+        // Auto-discover unlisted slot title from top header OCR lines (y < 25%) while ignoring browser/time/HUD strings
+        let customDetected = StandaloneOcrExtractor.detectGame(
+            ocrLines: [
+                OcrLinePayload(text: "15:42", x: 20, y: 20, width: 80, height: 30),
+                OcrLinePayload(text: "Safari", x: 120, y: 20, width: 90, height: 30),
+                OcrLinePayload(text: "Dragon Legend Mega", x: 180, y: 120, width: 420, height: 50),
+                OcrLinePayload(text: "Số dư: 50.000đ", x: 40, y: 1800, width: 250, height: 40)
+            ],
+            imageHeight: 2000
+        )
+        XCTAssertEqual(customDetected.gameId, "auto-dragon-legend-mega")
+        XCTAssertEqual(customDetected.gameName, "Dragon Legend Mega")
+
         let extractor = StandaloneOcrExtractor(settleFramesRequired: 1)
 
-        // Frame 1: Idle baseline
+        // Frame 1: Title present ("Đường Mạt Chược 2")
         let idle = extractor.process(ocrLines: [
-            OcrLinePayload(text: "Đường Mạt Chược 2", x: 20, y: 20, width: 300, height: 40),
+            OcrLinePayload(text: "Đường Mạt Chược 2", x: 20, y: 80, width: 300, height: 40),
             OcrLinePayload(text: "Số dư: 100.000đ", x: 20, y: 1800, width: 250, height: 40),
             OcrLinePayload(text: "Cược: 2.000đ", x: 350, y: 1800, width: 200, height: 40)
         ])
@@ -179,27 +306,123 @@ final class SlotIntelIOSTests: XCTestCase {
         XCTAssertFalse(idle.game.hasBuyFeature)
         XCTAssertNil(idle.emittedSpin)
 
-        // Frame 2: Spinning (bet deducted)
+        // Frame 2: Intermediate spinning frame OMITS title banner -> active game and balance MUST stay preserved!
         let spinning = extractor.process(ocrLines: [
             OcrLinePayload(text: "Số dư: 98.000đ", x: 20, y: 1800, width: 250, height: 40),
             OcrLinePayload(text: "Cược: 2.000đ", x: 350, y: 1800, width: 200, height: 40)
         ])
+        XCTAssertEqual(spinning.game.gameId, "PG-MahjongWays2")
         XCTAssertEqual(spinning.state, .spinning)
         XCTAssertNil(spinning.emittedSpin)
 
-        // Frame 3: Landed win + Scatter
+        // Frame 3: Landed win + Scatter + synthetic CGImage symbols (still omitting title banner)
+        #if canImport(CoreGraphics)
+        let reelImg = makeSyntheticReelImage(width: 500, height: 600, shiftColors: false)
+        let settled = extractor.process(
+            ocrLines: [
+                OcrLinePayload(text: "Số dư: 104.000đ", x: 20, y: 1800, width: 250, height: 40),
+                OcrLinePayload(text: "Cược: 2.000đ", x: 350, y: 1800, width: 200, height: 40),
+                OcrLinePayload(text: "Thắng: 6.000đ", x: 600, y: 1800, width: 200, height: 40),
+                OcrLinePayload(text: "Scatter 1", x: 300, y: 800, width: 150, height: 40)
+            ],
+            cgImage: reelImg
+        )
+        XCTAssertGreaterThan(settled.emittedSpin?.symbolsDetected["IMG-Vàng"] ?? 0, 0)
+        #else
         let settled = extractor.process(ocrLines: [
             OcrLinePayload(text: "Số dư: 104.000đ", x: 20, y: 1800, width: 250, height: 40),
             OcrLinePayload(text: "Cược: 2.000đ", x: 350, y: 1800, width: 200, height: 40),
             OcrLinePayload(text: "Thắng: 6.000đ", x: 600, y: 1800, width: 200, height: 40),
             OcrLinePayload(text: "Scatter 1", x: 300, y: 800, width: 150, height: 40)
         ])
+        #endif
+
+        XCTAssertEqual(settled.game.gameId, "PG-MahjongWays2")
         XCTAssertEqual(settled.state, .resultReady)
         XCTAssertNotNil(settled.emittedSpin)
         XCTAssertEqual(settled.emittedSpin?.betAmount ?? 0, 2000, accuracy: 0.01)
         XCTAssertEqual(settled.emittedSpin?.winAmount ?? 0, 6000, accuracy: 0.01)
         XCTAssertEqual(settled.emittedSpin?.scatterCount, 1)
+        XCTAssertEqual(settled.emittedSpin?.symbolsDetected["Scatter"], 1)
         XCTAssertEqual(settled.emittedSpin?.hasBuyFeature, false)
+    }
+
+    func testStandaloneAnalysisEngineComputesPerSymbolStatsSpinHistoryAndNextSpinForecast() throws {
+        let engine = StandaloneAnalysisEngine()
+
+        let spin1 = StandaloneSpinRecord(
+            gameId: "PG-FortuneTiger",
+            gameName: "Fortune Tiger",
+            provider: "PG Soft",
+            spinIndex: 1,
+            timestamp: 1000,
+            betAmount: 2000,
+            winAmount: 6000,
+            balanceBefore: 100000,
+            balanceAfter: 104000,
+            scatterCount: 0,
+            freeSpinCount: 0,
+            buyFeatureCost: 0,
+            isBuyFeature: false,
+            hasBuyFeature: false,
+            theoreticalRtp: 0.9681,
+            symbolsDetected: ["IMG-Vàng": 4, "IMG-Đỏ": 2],
+            symbolColors: ["IMG-Vàng": "#FACC15", "IMG-Đỏ": "#EF4444"]
+        )
+        _ = engine.ingestSpin(spin1)
+
+        let spin2 = StandaloneSpinRecord(
+            gameId: "PG-FortuneTiger",
+            gameName: "Fortune Tiger",
+            provider: "PG Soft",
+            spinIndex: 2,
+            timestamp: 1005,
+            betAmount: 2000,
+            winAmount: 0,
+            balanceBefore: 104000,
+            balanceAfter: 102000,
+            scatterCount: 1,
+            freeSpinCount: 0,
+            buyFeatureCost: 0,
+            isBuyFeature: false,
+            hasBuyFeature: false,
+            theoreticalRtp: 0.9681,
+            symbolsDetected: ["IMG-Đỏ": 3, "Scatter": 1],
+            symbolColors: ["IMG-Đỏ": "#EF4444", "Scatter": "#FACC15"]
+        )
+        let snap = engine.ingestSpin(spin2)
+
+        // Verify Session header fields
+        XCTAssertEqual(snap.session?.gameName, "Fortune Tiger")
+        XCTAssertEqual(snap.session?.currentBankroll ?? 0, 102000, accuracy: 0.01)
+        XCTAssertEqual(snap.session?.currentBet ?? 0, 2000, accuracy: 0.01)
+
+        // Verify Per-Symbol Win Stats
+        let goldStat = snap.perSymbolStats?.first(where: { $0.symbol == "IMG-Vàng" })
+        let redStat = snap.perSymbolStats?.first(where: { $0.symbol == "IMG-Đỏ" })
+        XCTAssertEqual(goldStat?.appearances, 4)
+        XCTAssertEqual(goldStat?.winRateWhenPresentPct ?? 0, 100.0, accuracy: 0.01)
+        XCTAssertEqual(goldStat?.avgWinWhenPresent ?? 0, 6000, accuracy: 0.01)
+        XCTAssertEqual(goldStat?.colorHex, "#FACC15")
+        XCTAssertEqual(redStat?.appearances, 5)
+        XCTAssertEqual(redStat?.winRateWhenPresentPct ?? 0, 50.0, accuracy: 0.01)
+        XCTAssertEqual(redStat?.avgWinWhenPresent ?? 0, 3000, accuracy: 0.01)
+
+        // Verify Spin History (newest first)
+        XCTAssertEqual(snap.spinHistory?.count, 2)
+        XCTAssertEqual(snap.spinHistory?[0].spinIndex, 2)
+        XCTAssertEqual(snap.spinHistory?[0].outcomeLabel, "KHÔNG ĂN")
+        XCTAssertEqual(snap.spinHistory?[0].netAmount ?? 0, -2000, accuracy: 0.01)
+        XCTAssertEqual(snap.spinHistory?[1].spinIndex, 1)
+        XCTAssertEqual(snap.spinHistory?[1].outcomeLabel, "ĂN")
+        XCTAssertEqual(snap.spinHistory?[1].netAmount ?? 0, 4000, accuracy: 0.01)
+
+        // Verify Beta-smoothed Next-Spin Forecast: Beta(1,3) + 1 win / 2 spins -> (1+1)/(2+4) = 33.33%
+        XCTAssertEqual(snap.nextSpinForecast?.estimatedWinProbPct ?? 0, 33.33, accuracy: 0.1)
+        // Beta(1,11) + 1 scatter / 2 spins -> (1+1)/(2+12) = 14.29%
+        XCTAssertEqual(snap.nextSpinForecast?.estimatedScatterProbPct ?? 0, 14.29, accuracy: 0.1)
+        XCTAssertNotNil(snap.nextSpinForecast?.calibrationBrierScore)
+        XCTAssertTrue(snap.nextSpinForecast?.uncertaintyNote?.contains("RNG độc lập") == true)
     }
 
     func testStandaloneAnalysisEngineEnforcesGameIsolationBuyDecisionAndStopLoss() throws {
@@ -207,7 +430,6 @@ final class SlotIntelIOSTests: XCTestCase {
 
         let engine = StandaloneAnalysisEngine()
 
-        // 1. Mahjong Ways 2 (hasBuyFeature = false) -> "GAME KHÔNG CÓ MUA HŨ"
         let mjSpin = StandaloneSpinRecord(
             gameId: "PG-MahjongWays2",
             gameName: "Đường Mạt Chược 2",
@@ -223,17 +445,16 @@ final class SlotIntelIOSTests: XCTestCase {
             buyFeatureCost: 0,
             isBuyFeature: false,
             hasBuyFeature: false,
-            theoreticalRtp: 0.9692
+            theoreticalRtp: 0.9695
         )
         let mjSnap = engine.ingestSpin(mjSpin)
         XCTAssertEqual(mjSnap.resolvedSimpleDecision?.buyBonusDecision, "GAME KHÔNG CÓ MUA HŨ")
         XCTAssertEqual(mjSnap.resolvedSimpleDecision?.maxSafeBuyPrice, 0)
 
-        // 2. Game isolation & Gambler's Fallacy rejection on PP-Gates across 30 dry Scatter spins
         var gatesSnap: AnalysisSnapshot?
         var bal = 200000.0
         for i in 1...30 {
-            let nextBal = bal - 2000.0 // steady drought driving drawdown past 30% -> 40%
+            let nextBal = bal - 2000.0
             let spin = StandaloneSpinRecord(
                 gameId: "PP-Gates",
                 gameName: "Gates of Olympus",
@@ -255,12 +476,10 @@ final class SlotIntelIOSTests: XCTestCase {
             gatesSnap = engine.ingestSpin(spin)
         }
 
-        // Verify PG-MahjongWays2 stayed isolated at 1 spin
         XCTAssertEqual(engine.state(for: "PG-MahjongWays2")?.spins.count, 1)
         XCTAssertEqual(engine.state(for: "PP-Gates")?.spins.count, 30)
         XCTAssertEqual(engine.state(for: "PP-Gates")?.evaluatedPredictions, 30)
 
-        // Verify Gambler's Fallacy rejection and stop-loss / high-drawdown protection
         XCTAssertEqual(gatesSnap?.scatterBonus?.spinsSinceLastScatter, 30)
         XCTAssertEqual(gatesSnap?.scatterBonus?.hasStatisticalEvidence, false)
         XCTAssertTrue(gatesSnap?.scatterBonus?.resolvedVerdict.contains("không làm tăng xác suất") == true)

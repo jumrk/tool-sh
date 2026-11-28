@@ -79,6 +79,74 @@ describe('GameDetector, SymbolRecognizer, and OcrEngine', () => {
     assert.equal(detector.getProfile('JILI-SuperAce').reelLayout, '5x4');
   });
 
+  it('recognizes 13+ popular slot titles, auto-derives auto-<slug> for new titles, and preserves active game when title banner disappears', () => {
+    const detector = new GameDetector();
+    const dummyOcrFrame = { width: 1280, height: 720, channels: 4, data: null, format: 'ocr' };
+
+    const expectedCases = [
+      { input: { windowTitle: 'Mahjong Ways 1 - Chrome' }, gameId: 'PG-MahjongWays1' },
+      { input: { windowTitle: 'Đường Mạt Chược 2 - Chrome' }, gameId: 'PG-Mahjong' },
+      { input: { gameHint: 'PP-Gates' }, gameId: 'PP-Gates' },
+      { input: { ocrLines: [{ text: 'Sweet Bonanza', x: 400, y: 40 }] }, gameId: 'PP-SweetBonanza' },
+      { input: { windowTitle: 'Starlight Princess - Edge' }, gameId: 'PP-StarlightPrincess' },
+      { input: { windowTitle: 'Super Ace - JILI' }, gameId: 'JILI-SuperAce' },
+      { input: { ocrLines: [{ text: 'Fortune Tiger', x: 400, y: 40 }] }, gameId: 'PG-FortuneTiger' },
+      { input: { windowTitle: 'Fortune Ox' }, gameId: 'PG-FortuneOx' },
+      { input: { windowTitle: 'Fortune Rabbit' }, gameId: 'PG-FortuneRabbit' },
+      { input: { windowTitle: 'Wild Bandito' }, gameId: 'PG-WildBandito' },
+      { input: { ocrLines: [{ text: 'Kho Báu Aztec', x: 400, y: 40 }] }, gameId: 'PG-TreasuresOfAztec' },
+      { input: { windowTitle: 'Sugar Rush' }, gameId: 'PP-SugarRush' },
+      { input: { windowTitle: 'Boxing King' }, gameId: 'JILI-BoxingKing' },
+    ];
+
+    for (const tc of expectedCases) {
+      const res = detector.detect(dummyOcrFrame, tc.input);
+      assert.equal(res.recognized, true, `Failed to recognize ${tc.gameId}`);
+      assert.equal(res.gameId, tc.gameId);
+    }
+
+    // Auto-derive auto-<slug> from unrecognized slot title while ignoring generic browser/HUD strings
+    const genericOnly = detector.detect(dummyOcrFrame, {
+      sessionId: 'sess-generic',
+      windowTitle: 'SHBET - Navigation - Google Chrome',
+      ocrLines: [
+        { text: 'Số dư: 1,000.00', x: 800, y: 650 },
+        { text: 'Balance', x: 800, y: 630 },
+      ],
+    });
+    assert.equal(genericOnly.recognized, false);
+    assert.equal(genericOnly.gameId, 'unknown');
+
+    const newGame = detector.detect(dummyOcrFrame, {
+      sessionId: 'sess-new-game',
+      windowTitle: 'SHBET - Navigation - Google Chrome',
+      ocrLines: [
+        { text: 'Số dư', x: 800, y: 640 },
+        { text: 'Lucky Neko Deluxe', x: 460, y: 50 },
+        { text: 'Cược: 10.00', x: 120, y: 640 },
+      ],
+    });
+    assert.equal(newGame.recognized, true);
+    assert.equal(newGame.autoDiscovered, true);
+    assert.equal(newGame.gameId, 'auto-lucky-neko-deluxe');
+    assert.equal(newGame.gameName, 'Lucky Neko Deluxe');
+    assert.ok(newGame.confidence >= 0.58 && newGame.confidence < 0.75);
+
+    // Preserve active recognized game when subsequent spin frame omits the title banner
+    const spinNoTitle = detector.detect(dummyOcrFrame, {
+      sessionId: 'sess-new-game',
+      windowTitle: 'Google Chrome',
+      ocrLines: [
+        { text: 'Số dư: 990.00', x: 800, y: 640 },
+        { text: 'Cược: 10.00', x: 120, y: 640 },
+      ],
+    });
+    assert.equal(spinNoTitle.recognized, true);
+    assert.equal(spinNoTitle.preservedFromPrevious, true);
+    assert.equal(spinNoTitle.gameId, 'auto-lucky-neko-deluxe');
+    assert.equal(spinNoTitle.gameName, 'Lucky Neko Deluxe');
+  });
+
   it('recognizes Scatter, Wild, Bonus, FreeSpin, and S1..S8 symbols with bounding boxes and rejects blurred grids', () => {
     const recognizer = new SymbolRecognizer();
     const expectedGrid = [

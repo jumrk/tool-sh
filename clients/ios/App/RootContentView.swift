@@ -75,9 +75,8 @@ struct RootContentView: View {
                 .foregroundColor(.gray)
 
             Picker("Chế độ phân tích", selection: $analysisMode) {
-                ForEach(AnalysisMode.allCases, id: \.self) { mode in
-                    Text(mode.displayTitle).tag(mode)
-                }
+                Text("Trên iPhone (Offline)").tag(AnalysisMode.standalone)
+                Text("Qua PC / Server").tag(AnalysisMode.remoteServer)
             }
             .pickerStyle(.segmented)
             .onChange(of: analysisMode) { newMode in
@@ -213,7 +212,7 @@ struct RootContentView: View {
         sseTask = Task {
             await checkServerHealth()
             let client = AnalysisApiClient(baseURL: url)
-            while !Task.isCancelled && analysisMode == .remoteServer {
+            while !Task.isCancelled && AppGroupStore.loadAnalysisMode() == .remoteServer {
                 do {
                     try await client.streamEvents(sessionId: AppGroupStore.loadSessionId()) { incoming in
                         await MainActor.run {

@@ -146,6 +146,9 @@ function broadcastSpinTelemetry(sseHub, sessionId, ingestResult, presentedAnalys
       evaluation,
       session: presentedAnalysis.session,
       simpleDecision: presentedAnalysis.simpleDecision,
+      perSymbolStats: presentedAnalysis.perSymbolStats,
+      spinHistory: presentedAnalysis.spinHistory,
+      nextSpinForecast: presentedAnalysis.nextSpinForecast,
       analysis: presentedAnalysis,
       timestamp: new Date().toISOString(),
     },
@@ -157,6 +160,8 @@ function broadcastSpinTelemetry(sseHub, sessionId, ingestResult, presentedAnalys
     {
       sessionId,
       symbolStats: presentedAnalysis.symbolStats,
+      perSymbolStats: presentedAnalysis.perSymbolStats,
+      nextSpinForecast: presentedAnalysis.nextSpinForecast,
       timestamp: new Date().toISOString(),
     },
     sessionId,

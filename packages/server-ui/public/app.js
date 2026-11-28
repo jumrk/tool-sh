@@ -19,6 +19,22 @@ const state = {
 const $ = (id) => document.getElementById(id);
 
 const GAME_CATALOG = {
+  'PG-MahjongWays2': {
+    gameId: 'PG-MahjongWays2',
+    gameName: 'Mahjong Ways 2',
+    provider: 'PG Soft',
+    theoreticalRtp: 96.95,
+    hasBuyFeature: false,
+    windowTitle: 'PG Soft - Mahjong Ways 2',
+  },
+  'PG-MahjongWays1': {
+    gameId: 'PG-MahjongWays1',
+    gameName: 'Mahjong Ways 1',
+    provider: 'PG Soft',
+    theoreticalRtp: 96.92,
+    hasBuyFeature: false,
+    windowTitle: 'PG Soft - Mahjong Ways 1',
+  },
   'PG-Mahjong': {
     gameId: 'PG-Mahjong',
     gameName: 'Mahjong Ways 2',
@@ -35,6 +51,30 @@ const GAME_CATALOG = {
     hasBuyFeature: true,
     windowTitle: 'Pragmatic Play - Gates of Olympus',
   },
+  'PP-SweetBonanza': {
+    gameId: 'PP-SweetBonanza',
+    gameName: 'Sweet Bonanza',
+    provider: 'Pragmatic Play',
+    theoreticalRtp: 96.51,
+    hasBuyFeature: true,
+    windowTitle: 'Pragmatic Play - Sweet Bonanza',
+  },
+  'PP-StarlightPrincess': {
+    gameId: 'PP-StarlightPrincess',
+    gameName: 'Starlight Princess',
+    provider: 'Pragmatic Play',
+    theoreticalRtp: 96.5,
+    hasBuyFeature: true,
+    windowTitle: 'Pragmatic Play - Starlight Princess',
+  },
+  'PP-SugarRush': {
+    gameId: 'PP-SugarRush',
+    gameName: 'Sugar Rush',
+    provider: 'Pragmatic Play',
+    theoreticalRtp: 96.5,
+    hasBuyFeature: true,
+    windowTitle: 'Pragmatic Play - Sugar Rush',
+  },
   'JILI-SuperAce': {
     gameId: 'JILI-SuperAce',
     gameName: 'Super Ace',
@@ -42,6 +82,54 @@ const GAME_CATALOG = {
     theoreticalRtp: 97.0,
     hasBuyFeature: false,
     windowTitle: 'JILI - Super Ace',
+  },
+  'JILI-BoxingKing': {
+    gameId: 'JILI-BoxingKing',
+    gameName: 'Boxing King',
+    provider: 'JILI',
+    theoreticalRtp: 96.5,
+    hasBuyFeature: false,
+    windowTitle: 'JILI - Boxing King',
+  },
+  'PG-FortuneTiger': {
+    gameId: 'PG-FortuneTiger',
+    gameName: 'Fortune Tiger',
+    provider: 'PG Soft',
+    theoreticalRtp: 96.81,
+    hasBuyFeature: false,
+    windowTitle: 'PG Soft - Fortune Tiger',
+  },
+  'PG-FortuneOx': {
+    gameId: 'PG-FortuneOx',
+    gameName: 'Fortune Ox',
+    provider: 'PG Soft',
+    theoreticalRtp: 96.75,
+    hasBuyFeature: false,
+    windowTitle: 'PG Soft - Fortune Ox',
+  },
+  'PG-FortuneRabbit': {
+    gameId: 'PG-FortuneRabbit',
+    gameName: 'Fortune Rabbit',
+    provider: 'PG Soft',
+    theoreticalRtp: 96.75,
+    hasBuyFeature: false,
+    windowTitle: 'PG Soft - Fortune Rabbit',
+  },
+  'PG-WildBandito': {
+    gameId: 'PG-WildBandito',
+    gameName: 'Wild Bandito',
+    provider: 'PG Soft',
+    theoreticalRtp: 96.73,
+    hasBuyFeature: false,
+    windowTitle: 'PG Soft - Wild Bandito',
+  },
+  'PG-TreasuresOfAztec': {
+    gameId: 'PG-TreasuresOfAztec',
+    gameName: 'Treasures of Aztec',
+    provider: 'PG Soft',
+    theoreticalRtp: 96.71,
+    hasBuyFeature: false,
+    windowTitle: 'PG Soft - Treasures of Aztec',
   },
   'classic-fortune-5x3': {
     gameId: 'classic-fortune-5x3',
@@ -529,11 +617,115 @@ function renderActiveChart() {
   }
 }
 
+function renderNextSpinForecast(analysis) {
+  const f = analysis?.nextSpinForecast;
+  if (!f) {
+    $('forecastWinProb').textContent = '—';
+    $('forecastWinBand').textContent = 'Khoảng bất định: —';
+    $('forecastScatterProb').textContent = '—';
+    $('forecastExpectedMult').textContent = 'Hệ số thưởng TB: —';
+    $('forecastCalibrationTag').textContent = 'Brier: —';
+    return;
+  }
+
+  $('forecastWinProb').textContent = fmtPct(f.estimatedWinProbPct, 1);
+  const wLow = f.winCredibleInterval95Pct?.lower;
+  const wHigh = f.winCredibleInterval95Pct?.upper;
+  $('forecastWinBand').textContent =
+    wLow !== undefined && wHigh !== undefined
+      ? `Khoảng bất định 95%: ${fmtPct(wLow, 1)} – ${fmtPct(wHigh, 1)}`
+      : 'Khoảng bất định: —';
+
+  $('forecastScatterProb').textContent = fmtPct(f.estimatedScatterProbPct, 1);
+  $('forecastExpectedMult').textContent =
+    f.expectedPayoutMultiplier !== undefined
+      ? `Hệ số thưởng kỳ vọng: ${Number(f.expectedPayoutMultiplier).toFixed(2)}x`
+      : 'Hệ số thưởng TB: —';
+
+  const brier = f.calibrationBrierScore !== null && f.calibrationBrierScore !== undefined
+    ? Number(f.calibrationBrierScore).toFixed(4)
+    : '—';
+  const err = f.calibrationError !== null && f.calibrationError !== undefined
+    ? `${(Number(f.calibrationError) * 100).toFixed(1)}%`
+    : '—';
+  $('forecastCalibrationTag').textContent = `Brier: ${brier} • MAE: ${err}`;
+
+  if (f.uncertaintyNote) {
+    $('forecastUncertaintyNote').textContent = f.uncertaintyNote;
+  }
+}
+
+function renderSymbolWinRates(analysis) {
+  const tbody = $('symbolWinRatesBody');
+  const rows = analysis?.perSymbolStats || [];
+  $('symbolWinRatesCount').textContent = `${fmtNum(rows.length)} hình ảnh`;
+
+  if (!Array.isArray(rows) || rows.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="6" class="empty-cell">Chưa có dữ liệu hình ảnh từng vòng quay.</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = rows
+    .map((item) => {
+      const isSpecial = ['Scatter', 'Wild', 'Bonus', 'FreeSpin'].includes(item.symbol);
+      const net = Number(item.avgNetWhenPresent ?? 0);
+      const netClass = net > 0 ? 'net-pos' : net < 0 ? 'net-neg' : '';
+      return `
+        <tr>
+          <td><span class="symbol-pill ${isSpecial ? 'sym-special' : ''}">${escapeHtml(item.symbol)}</span></td>
+          <td class="num">${fmtNum(item.appearances ?? 0)}</td>
+          <td class="num">${fmtPct(item.appearanceRatePct ?? 0, 1)}</td>
+          <td class="num">${fmtPct(item.winRateWhenPresentPct ?? 0, 1)}</td>
+          <td class="num">${fmtMoney(item.avgWinWhenPresent ?? 0)}</td>
+          <td class="num ${netClass}">${net >= 0 ? '+' : ''}${fmtMoney(net)}</td>
+        </tr>
+      `;
+    })
+    .join('');
+}
+
+function renderSpinHistory(analysis) {
+  const tbody = $('spinHistoryBody');
+  const rows = analysis?.spinHistory || [];
+  $('spinHistoryCount').textContent = `${fmtNum(rows.length)} vòng gần nhất`;
+
+  if (!Array.isArray(rows) || rows.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="6" class="empty-cell">Chưa có vòng quay nào được ghi nhận.</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = rows
+    .slice(0, 30)
+    .map((s) => {
+      const outcomeCls =
+        s.outcomeLabel === 'ĂN' ? 'outcome-win' : s.outcomeLabel === 'HÒA' ? 'outcome-even' : 'outcome-loss';
+      const net = Number(s.netAmount ?? 0);
+      const netClass = net > 0 ? 'net-pos' : net < 0 ? 'net-neg' : '';
+      const syms = Array.isArray(s.symbolsPresent) && s.symbolsPresent.length > 0
+        ? s.symbolsPresent.slice(0, 5).join(', ')
+        : (s.scatterCount > 0 ? `Scatter x${s.scatterCount}` : '—');
+      return `
+        <tr>
+          <td class="num">#${fmtNum(s.spinIndex)}</td>
+          <td class="num">${fmtMoney(s.betAmount)}</td>
+          <td><span class="outcome-pill ${outcomeCls}">${escapeHtml(s.outcomeLabel || 'KHÔNG ĂN')}</span></td>
+          <td class="num">${fmtMoney(s.winAmount)}</td>
+          <td class="num ${netClass}">${net >= 0 ? '+' : ''}${fmtMoney(net)}</td>
+          <td>${escapeHtml(syms)}</td>
+        </tr>
+      `;
+    })
+    .join('');
+}
+
 function renderAll(payload) {
   if (!payload) return;
   state.analysis = payload;
   const session = payload.session || state.sessions.find((s) => s.sessionId === state.activeSessionId);
   renderQuickDecisionHero(session, payload);
+  renderNextSpinForecast(payload);
+  renderSymbolWinRates(payload);
+  renderSpinHistory(payload);
   renderSessionInfo(session, payload);
   renderDecision(payload);
   renderSymbolTable(payload);
@@ -669,6 +861,14 @@ function connectSse() {
   es.addEventListener('scatter_alert', (ev) => {
     const data = JSON.parse(ev.data || '{}');
     logEvent(`CẢNH BÁO SCATTER: ${data.message || 'Phát hiện Scatter / chuỗi vắng đáng chú ý'}`, 'alert');
+  });
+
+  es.addEventListener('symbol_stats', (ev) => {
+    const data = JSON.parse(ev.data || '{}');
+    if (data.sessionId === state.activeSessionId) {
+      if (data.perSymbolStats) renderSymbolWinRates(data);
+      if (data.nextSpinForecast) renderNextSpinForecast(data);
+    }
   });
 
   es.addEventListener('recommendation', (ev) => {

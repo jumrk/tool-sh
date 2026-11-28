@@ -1347,3 +1347,96 @@ input:focus {
   font-size: 12.5px;
   user-select: all;
 }
+
+/* --- Next-Spin Forecast, Symbol Win Rates & Spin History --- */
+.insights-grid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.forecast-panel {
+  grid-column: span 4;
+}
+
+.symbol-winrates-panel {
+  grid-column: span 8;
+}
+
+.spin-history-panel {
+  grid-column: span 12;
+}
+
+@media (max-width: 1100px) {
+  .forecast-panel,
+  .symbol-winrates-panel,
+  .spin-history-panel {
+    grid-column: span 12;
+  }
+}
+
+.forecast-kpis {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.forecast-stat {
+  background: var(--bg-panel-elevated);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 11px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.forecast-note-box {
+  background: var(--bg-panel-elevated);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.table-scroll-sm {
+  max-height: 270px;
+  overflow-y: auto;
+}
+
+.outcome-pill {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+
+.outcome-win {
+  background: rgba(16, 185, 129, 0.18);
+  color: #6ee7b7;
+  border: 1px solid rgba(16, 185, 129, 0.4);
+}
+
+.outcome-even {
+  background: rgba(245, 158, 11, 0.16);
+  color: #fcd34d;
+  border: 1px solid rgba(245, 158, 11, 0.35);
+}
+
+.outcome-loss {
+  background: rgba(244, 63, 94, 0.14);
+  color: #fda4af;
+  border: 1px solid rgba(244, 63, 94, 0.32);
+}
+
+.net-pos {
+  color: #6ee7b7;
+}
+
+.net-neg {
+  color: #fda4af;
+}

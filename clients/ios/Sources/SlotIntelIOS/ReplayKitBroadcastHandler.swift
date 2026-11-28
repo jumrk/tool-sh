@@ -46,7 +46,7 @@ public enum BroadcastSharedConfig {
 
 #if canImport(ReplayKit) && os(iOS)
 /// Apple-sanctioned ReplayKit Broadcast Upload Extension sample handler.
-/// Supports both Standalone On-Device mode (100% offline, zero PC required)
+/// Supports both Standalone On-Device mode (100% offline with visual symbol grid + OCR)
 /// and Remote PC/Cloud Server mode (`format: "ocr"`).
 open class ReplayKitBroadcastHandler: RPBroadcastSampleHandler {
     private let rateLimiter = BroadcastFrameRateLimiter(targetFps: 1.5)
@@ -85,7 +85,7 @@ open class ReplayKitBroadcastHandler: RPBroadcastSampleHandler {
         let mode = AppGroupStore.loadAnalysisMode()
         AppGroupStore.saveBroadcastStatus(
             mode == .standalone
-                ? "Đang đọc OCR trực tiếp trên iPhone (Offline)..."
+                ? "Đang đọc OCR + Hình ảnh trên iPhone (Offline)..."
                 : "Đang ghi màn hình & gửi OCR về server..."
         )
     }
@@ -98,7 +98,7 @@ open class ReplayKitBroadcastHandler: RPBroadcastSampleHandler {
         let mode = AppGroupStore.loadAnalysisMode()
         AppGroupStore.saveBroadcastStatus(
             mode == .standalone
-                ? "Đang đọc OCR trực tiếp trên iPhone (Offline)..."
+                ? "Đang đọc OCR + Hình ảnh trên iPhone (Offline)..."
                 : "Đang ghi màn hình & gửi OCR về server..."
         )
     }
@@ -125,7 +125,6 @@ open class ReplayKitBroadcastHandler: RPBroadcastSampleHandler {
                 self.activeGameHint = AppGroupStore.loadGameHint()
 
                 if mode == .standalone {
-                    // Check if user tapped "Reset session" in RootContentView
                     let persisted = AppGroupStore.loadStandaloneStates()
                     if persisted.isEmpty && !self.standaloneEngine.allStates().isEmpty {
                         self.standaloneEngine.reset()
@@ -134,6 +133,9 @@ open class ReplayKitBroadcastHandler: RPBroadcastSampleHandler {
 
                     let extracted = self.standaloneExtractor.process(
                         ocrLines: summary.ocrLines,
+                        cgImage: summary.cgImage,
+                        imageWidth: summary.width,
+                        imageHeight: summary.height,
                         windowTitle: "iOS ReplayKit Standalone",
                         gameHint: self.activeGameHint
                     )
@@ -147,13 +149,13 @@ open class ReplayKitBroadcastHandler: RPBroadcastSampleHandler {
                         AppGroupStore.saveLatestSnapshot(snapshot)
                     }
 
+                    let symCount = extracted.visualGrid?.symbolCounts.values.reduce(0, +) ?? 0
                     AppGroupStore.saveBroadcastStatus(
-                        "Offline: \(extracted.game.gameName) • \(extracted.state.rawValue) (\(summary.ocrLines.count) dòng OCR)"
+                        "Offline: \(extracted.game.gameName) • \(extracted.state.rawValue) (\(summary.ocrLines.count) OCR, \(symCount) ô hình)"
                     )
                     return
                 }
 
-                // Remote Server mode
                 let req = VisionFrameRequest(
                     sessionId: self.activeSessionId,
                     platform: "ios",

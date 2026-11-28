@@ -17,7 +17,11 @@ import {
   validateSpinObservation
 } from './types.js';
 import * as statisticalEngine from './engines/statistical.js';
-import { analyzeProbabilities } from './engines/probability.js';
+import {
+  analyzeProbabilities,
+  buildNextSpinForecast,
+  buildSpinHistory
+} from './engines/probability.js';
 import { analyzeScatterBonus } from './engines/scatter-bonus.js';
 import { analyzeBuyFeature } from './engines/buy-feature.js';
 import { analyzePatternTrend } from './engines/pattern-trend.js';
@@ -314,11 +318,23 @@ export class SlotIntelligenceService {
       options
     });
 
+    const spinHistory = buildSpinHistory(spins, { limit: options.historyLimit ?? 50 });
+    const nextSpinForecast = buildNextSpinForecast({
+      spins,
+      probability,
+      rtpVolatility,
+      calibration
+    });
+
     return {
       session,
       recommendation,
       simpleDecision: recommendation.simpleDecision,
       symbolStats: probability.symbols,
+      perSymbolStats: probability.perSymbolStats,
+      perSymbolStatsMap: probability.perSymbolStatsMap,
+      spinHistory,
+      nextSpinForecast,
       probability,
       scatterBonus,
       buyFeature,
@@ -379,6 +395,8 @@ export {
   // All 10 analytical engines
   statisticalEngine,
   analyzeProbabilities,
+  buildSpinHistory,
+  buildNextSpinForecast,
   analyzeScatterBonus,
   analyzeBuyFeature,
   analyzePatternTrend,

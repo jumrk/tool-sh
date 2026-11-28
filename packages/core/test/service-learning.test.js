@@ -232,6 +232,12 @@ describe('SlotIntelligenceService, Pre-Outcome Logging & Game Isolation', () => 
     assert.equal(res.analysis.recommendation.status, 'DỪNG PHIÊN');
     assert.equal(res.analysis.simpleDecision.betAction, 'DỪNG CHƠI');
     assert.equal(res.analysis.simpleDecision.recommendedBetAmount, 0);
+    assert.ok(Array.isArray(res.analysis.perSymbolStats));
+    assert.ok(Array.isArray(res.analysis.spinHistory));
+    assert.equal(res.analysis.spinHistory.length, 1);
+    assert.equal(res.analysis.spinHistory[0].outcomeLabel, 'KHÔNG ĂN');
+    assert.ok(res.analysis.nextSpinForecast);
+    assert.ok(res.analysis.nextSpinForecast.estimatedWinProbPct > 0);
 
     svc.close();
   });

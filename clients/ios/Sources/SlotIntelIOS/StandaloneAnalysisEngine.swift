@@ -7,6 +7,15 @@ public struct StandalonePreOutcomePrediction: Codable, Sendable, Equatable {
     public let predictedScatterProb: Double
 }
 
+public struct StandaloneSymbolAccumulator: Codable, Sendable, Equatable {
+    public var appearances: Int = 0
+    public var spinsPresent: Int = 0
+    public var winningSpinsWithSymbol: Int = 0
+    public var totalWinWhenPresent: Double = 0
+    public var totalNetWhenPresent: Double = 0
+    public var colorHex: String?
+}
+
 public struct StandaloneGameState: Codable, Sendable, Equatable {
     public let gameId: String
     public var gameName: String
@@ -27,6 +36,7 @@ public struct StandaloneGameState: Codable, Sendable, Equatable {
     public var evaluatedPredictions: Int
     public var cumulativeBrierWin: Double
     public var cumulativeBrierScatter: Double
+    public var symbolStats: [String: StandaloneSymbolAccumulator] = [:]
 
     public init(
         gameId: String,
@@ -54,10 +64,12 @@ public struct StandaloneGameState: Codable, Sendable, Equatable {
         self.evaluatedPredictions = 0
         self.cumulativeBrierWin = 0
         self.cumulativeBrierScatter = 0
+        self.symbolStats = [:]
     }
 }
 
 /// Pure Swift on-device analytical engine providing game-isolated statistics,
+/// per-symbol win rates, per-spin outcome history, Beta-smoothed next-spin forecast,
 /// Gambler's Fallacy hypothesis rejection, pre-outcome calibration, and 3-card SimpleDecision output.
 public final class StandaloneAnalysisEngine: @unchecked Sendable {
     private var statesByGame: [String: StandaloneGameState] = [:]
@@ -92,10 +104,9 @@ public final class StandaloneAnalysisEngine: @unchecked Sendable {
             hasBuyFeature: spin.hasBuyFeature
         )
 
-        // Pre-outcome prediction invariant: reconcile prior prediction BEFORE recording outcome if present,
-        // or create a baseline prediction prior to outcome update.
-        let priorWinProb = state.spins.isEmpty ? 0.25 : Double(state.spins.filter { $0.winAmount > 0 }.count) / Double(state.spins.count)
-        let priorScatterProb = state.spins.isEmpty ? 0.08 : min(0.5, Double(state.scatterCount) / Double(max(1, state.spins.count)))
+        // Pre-outcome prediction invariant: reconcile prior prediction BEFORE recording outcome
+        let priorWinProb = betaSmoothedWinProb(spins: state.spins)
+        let priorScatterProb = betaSmoothedScatterProb(spins: state.spins)
 
         let prediction = state.pendingPrediction ?? StandalonePreOutcomePrediction(
             predictionId: "ios-pred-\(spin.gameId)-\(spin.spinIndex)",
@@ -136,14 +147,34 @@ public final class StandaloneAnalysisEngine: @unchecked Sendable {
             state.buyTotalPayout += spin.winAmount
         }
 
+        // Accumulate per-symbol appearances & win attribution
+        let netAmount = spin.winAmount - spin.betAmount
+        let isWinningSpin = spin.winAmount > 0
+        var resolvedSymbols = spin.symbolsDetected
+        if spin.scatterCount > 0 && resolvedSymbols["Scatter"] == nil {
+            resolvedSymbols["Scatter"] = spin.scatterCount
+        }
+        for (sym, count) in resolvedSymbols where count > 0 {
+            var acc = state.symbolStats[sym] ?? StandaloneSymbolAccumulator()
+            acc.appearances += count
+            acc.spinsPresent += 1
+            if isWinningSpin {
+                acc.winningSpinsWithSymbol += 1
+            }
+            acc.totalWinWhenPresent += spin.winAmount
+            acc.totalNetWhenPresent += netAmount
+            if let hex = spin.symbolColors[sym] {
+                acc.colorHex = hex
+            }
+            state.symbolStats[sym] = acc
+        }
+
         // Queue next pre-outcome prediction before returning.
-        let nextWinProb = Double(state.spins.filter { $0.winAmount > 0 }.count) / Double(state.spins.count)
-        let nextScatterProb = min(0.5, Double(state.scatterCount) / Double(state.spins.count))
         state.pendingPrediction = StandalonePreOutcomePrediction(
             predictionId: "ios-pred-\(spin.gameId)-\(spin.spinIndex + 1)",
             targetSpinIndex: spin.spinIndex + 1,
-            predictedWinProb: nextWinProb,
-            predictedScatterProb: nextScatterProb
+            predictedWinProb: betaSmoothedWinProb(spins: state.spins),
+            predictedScatterProb: betaSmoothedScatterProb(spins: state.spins)
         )
 
         statesByGame[spin.gameId] = state
@@ -163,10 +194,8 @@ public final class StandaloneAnalysisEngine: @unchecked Sendable {
         let (minSafe, maxSafe) = computeSafeBetRange(bankroll: bankroll, drawdown: state.maxDrawdownPct, referenceBet: currentBet)
         let drawdownPct = state.maxDrawdownPct * 100.0
 
-        // Scatter hypothesis test (memoryless RNG — never claim "sắp nổ Scatter" without strong p < 0.01 at N >= 25)
-        let scatterHypothesis = evaluateScatterHypothesis(spins: state.spins, totalScatters: state.scatterCount, drought: state.spinsSinceLastScatter)
+        let scatterHypothesis = evaluateScatterHypothesis(spins: state.spins, drought: state.spinsSinceLastScatter)
 
-        // Buy Feature decision
         let maxSafeBuyPrice = state.hasBuyFeature ? roundPracticalAmount(bankroll * 0.08, reference: currentBet) : 0
         let buyBonusDecision: String
         if !state.hasBuyFeature {
@@ -182,7 +211,6 @@ public final class StandaloneAnalysisEngine: @unchecked Sendable {
                 : "KHÔNG NÊN MUA HŨ"
         }
 
-        // Recommendation status & SimpleDecision mapping
         let status: RecommendationStatus
         let betAction: String
         let suggestedBet: Double
@@ -238,6 +266,10 @@ public final class StandaloneAnalysisEngine: @unchecked Sendable {
             confidence = 0.78
         }
 
+        let brierWin = state.evaluatedPredictions > 0
+            ? state.cumulativeBrierWin / Double(state.evaluatedPredictions)
+            : 0.0
+
         let simpleDecision = SimpleDecisionPayload(
             betAction: betAction,
             recommendedBetAmount: suggestedBet,
@@ -253,7 +285,7 @@ public final class StandaloneAnalysisEngine: @unchecked Sendable {
             currentBet: currentBet,
             suggestedBet: suggestedBet,
             reason: plainReason,
-            statisticalBasis: "Mẫu \(n) vòng • Hit \(String(format: "%.1f%%", hitRate * 100)) • Brier \(String(format: "%.3f", state.evaluatedPredictions > 0 ? state.cumulativeBrierWin / Double(state.evaluatedPredictions) : 0))",
+            statisticalBasis: "Mẫu \(n) vòng • Hit \(String(format: "%.1f%%", hitRate * 100)) • Brier \(String(format: "%.3f", brierWin))",
             confidence: confidence,
             expectedRisk: "Drawdown \(String(format: "%.1f%%", drawdownPct)) • Vốn \(StateFormatter.formatCurrency(bankroll))",
             indeterminableFactors: [
@@ -264,11 +296,14 @@ public final class StandaloneAnalysisEngine: @unchecked Sendable {
             simpleDecision: simpleDecision
         )
 
-        let scatterMetrics = buildScatterMetrics(
-            totalSpins: n,
+        let scatterMetrics = ScatterBonusMetrics(
             scatterCount: state.scatterCount,
-            drought: state.spinsSinceLastScatter,
-            hypothesis: scatterHypothesis
+            totalScatters: state.scatterCount,
+            spinsSinceLastScatter: state.spinsSinceLastScatter,
+            scattersPerSpin: n > 0 ? Double(state.scatterCount) / Double(n) : 0,
+            hypothesisVerdict: scatterHypothesis.verdict,
+            pValue: scatterHypothesis.pValue,
+            hasStatisticalEvidence: scatterHypothesis.significant
         )
 
         let rtpMetrics = RtpVolatilityMetrics(
@@ -280,6 +315,10 @@ public final class StandaloneAnalysisEngine: @unchecked Sendable {
             hitRate: hitRate,
             maxDrawdown: drawdownPct
         )
+
+        let perSymbolStats = buildPerSymbolStats(state: state)
+        let spinHistory = buildSpinHistory(spins: state.spins)
+        let nextSpinForecast = buildNextSpinForecast(state: state, observedRtpRatio: observedRtpRatio, brierWin: brierWin)
 
         let riskWarning = stopTriggered
             ? "Đã kích hoạt cảnh báo dừng phiên (Drawdown \(String(format: "%.1f%%", drawdownPct)))"
@@ -293,7 +332,8 @@ public final class StandaloneAnalysisEngine: @unchecked Sendable {
                 totalSpins: n,
                 spinCount: n,
                 currentBankroll: bankroll,
-                initialBankroll: state.initialBankroll
+                initialBankroll: state.initialBankroll,
+                currentBet: currentBet
             ),
             recommendation: recommendation,
             simpleDecision: simpleDecision,
@@ -308,7 +348,105 @@ public final class StandaloneAnalysisEngine: @unchecked Sendable {
                 shouldStopSession: stopTriggered,
                 drawdownPercent: drawdownPct,
                 remainingBankroll: bankroll
+            ),
+            perSymbolStats: perSymbolStats,
+            spinHistory: spinHistory,
+            nextSpinForecast: nextSpinForecast
+        )
+    }
+
+    private func betaSmoothedWinProb(spins: [StandaloneSpinRecord]) -> Double {
+        let hits = Double(spins.filter { $0.winAmount > 0 }.count)
+        let total = Double(spins.count)
+        return (hits + 1.0) / (total + 4.0) // Beta(1, 3) prior (~25% baseline hit rate)
+    }
+
+    private func betaSmoothedScatterProb(spins: [StandaloneSpinRecord]) -> Double {
+        let hits = Double(spins.filter { $0.scatterCount > 0 }.count)
+        let total = Double(spins.count)
+        return (hits + 1.0) / (total + 12.0) // Beta(1, 11) prior (~8.3% baseline Scatter spin rate)
+    }
+
+    private func buildPerSymbolStats(state: StandaloneGameState) -> [SymbolWinStatPayload] {
+        let totalSpins = max(1, state.spins.count)
+        return state.symbolStats.map { (symbol, acc) in
+            let present = max(1, acc.spinsPresent)
+            let appearanceRatePct = (Double(acc.spinsPresent) / Double(totalSpins)) * 100.0
+            let winRateWhenPresentPct = (Double(acc.winningSpinsWithSymbol) / Double(present)) * 100.0
+            let avgWinWhenPresent = acc.totalWinWhenPresent / Double(present)
+            let avgNetWhenPresent = acc.totalNetWhenPresent / Double(present)
+
+            return SymbolWinStatPayload(
+                symbol: symbol,
+                colorHex: acc.colorHex,
+                appearances: acc.appearances,
+                appearanceRatePct: appearanceRatePct,
+                winningSpinsWithSymbol: acc.winningSpinsWithSymbol,
+                winRateWhenPresentPct: winRateWhenPresentPct,
+                avgWinWhenPresent: avgWinWhenPresent,
+                avgNetWhenPresent: avgNetWhenPresent
             )
+        }
+        .sorted {
+            if $0.winRateWhenPresentPct != $1.winRateWhenPresentPct {
+                return $0.winRateWhenPresentPct > $1.winRateWhenPresentPct
+            }
+            return $0.appearances > $1.appearances
+        }
+    }
+
+    private func buildSpinHistory(spins: [StandaloneSpinRecord]) -> [SpinOutcomeItem] {
+        spins.suffix(20).reversed().map { spin in
+            let net = spin.winAmount - spin.betAmount
+            let label: String
+            if spin.winAmount <= 0 {
+                label = "KHÔNG ĂN"
+            } else if abs(net) < 0.001 {
+                label = "HÒA"
+            } else if net > 0 {
+                label = "ĂN"
+            } else {
+                label = "ĂN NHẸ"
+            }
+
+            let topSymbols = spin.symbolsDetected
+                .sorted { $0.value > $1.value }
+                .prefix(3)
+                .map { "\($0.key)×\($0.value)" }
+                .joined(separator: ", ")
+
+            return SpinOutcomeItem(
+                spinIndex: spin.spinIndex,
+                betAmount: spin.betAmount,
+                winAmount: spin.winAmount,
+                netAmount: net,
+                outcomeLabel: label,
+                scatterCount: spin.scatterCount,
+                symbolsSummary: topSymbols.isEmpty ? nil : topSymbols,
+                timestamp: spin.timestamp
+            )
+        }
+    }
+
+    private func buildNextSpinForecast(
+        state: StandaloneGameState,
+        observedRtpRatio: Double,
+        brierWin: Double
+    ) -> NextSpinForecastPayload {
+        let winProbPct = betaSmoothedWinProb(spins: state.spins) * 100.0
+        let scatterProbPct = betaSmoothedScatterProb(spins: state.spins) * 100.0
+        let priorRtp = state.theoreticalRtp ?? 0.96
+        let n = Double(state.spins.count)
+        let smoothedRtp = ((observedRtpRatio * n) + (priorRtp * 10.0)) / (n + 10.0)
+
+        return NextSpinForecastPayload(
+            estimatedWinProbPct: winProbPct,
+            estimatedScatterProbPct: scatterProbPct,
+            expectedReturnRatio: smoothedRtp,
+            expectedPayoutMultiplier: smoothedRtp,
+            calibrationBrierScore: brierWin,
+            forecastSummary: "Ước lượng thực nghiệm lượt kế: ~\(String(format: "%.1f%%", winProbPct)) có trả thưởng • ~\(String(format: "%.1f%%", scatterProbPct)) có Scatter.",
+            uncertaintyNote: "Chỉ là ước lượng thống kê Beta-smoothed trên mẫu quan sát (\(state.spins.count) vòng). RNG độc lập tuyệt đối giữa các vòng."
         )
     }
 
@@ -334,7 +472,6 @@ public final class StandaloneAnalysisEngine: @unchecked Sendable {
 
     private func evaluateScatterHypothesis(
         spins: [StandaloneSpinRecord],
-        totalScatters: Int,
         drought: Int
     ) -> (verdict: String, pValue: Double, significant: Bool) {
         let n = spins.count
@@ -353,7 +490,6 @@ public final class StandaloneAnalysisEngine: @unchecked Sendable {
         let expected = w * baselineHitProb
         let variance = max(1e-6, w * baselineHitProb * (1.0 - baselineHitProb))
         let z = abs(recentHits - expected) / sqrt(variance)
-        // Two-sided normal tail approximation
         let pVal = max(0.0001, min(1.0, erfc(z / sqrt(2.0))))
         let significant = pVal < 0.01
 
@@ -361,23 +497,5 @@ public final class StandaloneAnalysisEngine: @unchecked Sendable {
             ? "Có dao động cụm ngắn hạn (p=\(String(format: "%.3f", pVal))), nhưng RNG vẫn độc lập."
             : "Chuỗi \(drought) vòng chưa thấy Scatter không làm tăng xác suất vòng sau (p=\(String(format: "%.2f", pVal))) — không có bằng chứng 'sắp nổ Scatter'."
         return (verdict, pVal, significant)
-    }
-
-    private func buildScatterMetrics(
-        totalSpins: Int,
-        scatterCount: Int,
-        drought: Int,
-        hypothesis: (verdict: String, pValue: Double, significant: Bool)
-    ) -> ScatterBonusMetrics {
-        let perSpin = totalSpins > 0 ? Double(scatterCount) / Double(totalSpins) : 0
-        return ScatterBonusMetrics(
-            scatterCount: scatterCount,
-            totalScatters: scatterCount,
-            spinsSinceLastScatter: drought,
-            scattersPerSpin: perSpin,
-            hypothesisVerdict: hypothesis.verdict,
-            pValue: hypothesis.pValue,
-            hasStatisticalEvidence: hypothesis.significant
-        )
     }
 }

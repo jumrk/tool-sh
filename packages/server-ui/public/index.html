@@ -130,9 +130,19 @@
               Game đang chơi (Tùy chọn)
               <select id="liveGameHint">
                 <option value="auto">Tự động nhận diện</option>
-                <option value="PG-Mahjong">Đường Mạt Chược 2 (PG Mahjong Ways 2)</option>
-                <option value="PP-Gates">Gates of Olympus (PP Gates)</option>
+                <option value="PG-MahjongWays2">Đường Mạt Chược 2 (PG Mahjong Ways 2)</option>
+                <option value="PG-MahjongWays1">Đường Mạt Chược 1 (PG Mahjong Ways 1)</option>
+                <option value="PP-Gates">Gates of Olympus (Pragmatic)</option>
+                <option value="PP-SweetBonanza">Sweet Bonanza (Pragmatic)</option>
+                <option value="PP-StarlightPrincess">Starlight Princess (Pragmatic)</option>
+                <option value="PP-SugarRush">Sugar Rush (Pragmatic)</option>
                 <option value="JILI-SuperAce">Super Ace (JILI)</option>
+                <option value="JILI-BoxingKing">Boxing King (JILI)</option>
+                <option value="PG-FortuneTiger">Fortune Tiger (PG Soft)</option>
+                <option value="PG-FortuneOx">Fortune Ox (PG Soft)</option>
+                <option value="PG-FortuneRabbit">Fortune Rabbit (PG Soft)</option>
+                <option value="PG-WildBandito">Wild Bandito (PG Soft)</option>
+                <option value="PG-TreasuresOfAztec">Kho Báu Aztec (PG Soft)</option>
                 <option value="classic-fortune-5x3">Classic Fortune 5x3 (Demo)</option>
               </select>
             </label>
@@ -207,6 +217,91 @@
           </div>
         </div>
       </div>
+    </section>
+
+    <!-- 2b. Dự đoán lượt tiếp theo, Tỉ lệ ăn hình ảnh & Lịch sử từng vòng quay -->
+    <section class="insights-grid" aria-label="Phân tích vòng quay và hình ảnh trực tiếp">
+      <!-- Dự đoán lượt tiếp theo -->
+      <article id="forecastPanel" class="panel forecast-panel" aria-labelledby="headingForecast">
+        <div class="panel-header">
+          <h2 id="headingForecast">Dự đoán lượt tiếp theo</h2>
+          <span id="forecastCalibrationTag" class="tag tag-muted">Brier: —</span>
+        </div>
+
+        <div class="forecast-kpis">
+          <div class="forecast-stat">
+            <span class="kpi-label">Xác suất ăn lượt tới (ước lượng)</span>
+            <strong id="forecastWinProb" class="kpi-value mono">—</strong>
+            <span id="forecastWinBand" class="kpi-sub mono">Khoảng bất định: —</span>
+          </div>
+          <div class="forecast-stat">
+            <span class="kpi-label">Xác suất có Scatter</span>
+            <strong id="forecastScatterProb" class="kpi-value mono">—</strong>
+            <span id="forecastExpectedMult" class="kpi-sub mono">Hệ số thưởng TB: —</span>
+          </div>
+        </div>
+
+        <div class="forecast-note-box">
+          <span class="tag tag-warn">Ước lượng thực nghiệm • RNG độc lập</span>
+          <p id="forecastUncertaintyNote" class="muted-text">
+            Hệ thống tính xác suất hậu nghiệm Beta-Binomial từ dữ liệu đã quan sát; mỗi vòng quay RNG độc lập nên không có dự đoán chắc chắn.
+          </p>
+        </div>
+      </article>
+
+      <!-- Tỉ lệ ăn của từng hình ảnh trong game -->
+      <article id="symbolWinRatesPanel" class="panel symbol-winrates-panel" aria-labelledby="headingSymbolWinRates">
+        <div class="panel-header">
+          <h2 id="headingSymbolWinRates">Tỉ lệ ăn của từng hình ảnh trong game</h2>
+          <span id="symbolWinRatesCount" class="tag tag-muted">0 hình ảnh</span>
+        </div>
+        <div class="table-wrap table-scroll-sm">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Hình ảnh</th>
+                <th class="num">Số lần ra</th>
+                <th class="num">Tỉ lệ xuất hiện</th>
+                <th class="num">Tỉ lệ ăn khi có hình</th>
+                <th class="num">Thắng TB khi có hình</th>
+                <th class="num">Lãi/Lỗ TB</th>
+              </tr>
+            </thead>
+            <tbody id="symbolWinRatesBody">
+              <tr>
+                <td colspan="6" class="empty-cell">Chưa có dữ liệu hình ảnh từng vòng quay.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </article>
+
+      <!-- Lịch sử từng vòng quay -->
+      <article id="spinHistoryPanel" class="panel spin-history-panel" aria-labelledby="headingSpinHistory">
+        <div class="panel-header">
+          <h2 id="headingSpinHistory">Lịch sử từng vòng quay</h2>
+          <span id="spinHistoryCount" class="tag tag-muted">0 vòng gần nhất</span>
+        </div>
+        <div class="table-wrap table-scroll-sm">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th class="num">Vòng</th>
+                <th class="num">Cược bao nhiêu</th>
+                <th>Kết quả</th>
+                <th class="num">Thắng</th>
+                <th class="num">Lãi/Lỗ vòng</th>
+                <th>Các hình nổi bật</th>
+              </tr>
+            </thead>
+            <tbody id="spinHistoryBody">
+              <tr>
+                <td colspan="6" class="empty-cell">Chưa có vòng quay nào được ghi nhận.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </article>
     </section>
 
     <!-- 3. Expandable Deep Telemetry & Backtest Section -->

@@ -18,7 +18,9 @@ import {
   compareSessionsByGame,
   evaluateConfidence,
   buildRecommendation,
-  roundToPracticalDenomination
+  roundToPracticalDenomination,
+  buildSpinHistory,
+  buildNextSpinForecast
 } from '../src/index.js';
 
 function makeSpins(count, overridesFn = () => ({})) {
@@ -173,6 +175,60 @@ describe('Probability Engine', () => {
     });
     assert.equal(result.bySymbol.Scatter.empirical.probability, null);
     assert.equal(result.bySymbol.Scatter.empirical.historicalSpins, 0);
+  });
+
+  it('computes perSymbolStats win-when-present, spinHistory labels, and Beta-smoothed nextSpinForecast', () => {
+    const spins = makeSpins(10, (i) => ({
+      betAmount: 10,
+      winAmount: i === 0 ? 30 : i === 1 ? 10 : i === 2 ? 0 : i === 3 ? 20 : 0,
+      scatterCount: i === 0 ? 2 : 0,
+      symbolsDetected: {
+        S1: i < 4 ? 2 : 0, // 4 appearances: wins on i=0 (30), i=1 (10), i=3 (20), loses on i=2 (0) => 75% win rate, avgWin=15, avgNet=5
+        'IMG-Vàng': i === 0 || i === 4 ? 1 : 0 // 2 appearances: i=0 (win 30), i=4 (win 0) => 50% win rate, avgWin=15, avgNet=5
+      }
+    }));
+
+    const prob = analyzeProbabilities(spins, { gameId: 'game-a', theoreticalScatterProb: 0.08 });
+    assert.ok(Array.isArray(prob.perSymbolStats));
+    const s1 = prob.perSymbolStatsMap.S1;
+    assert.equal(s1.appearances, 4);
+    assert.equal(s1.appearanceRatePct, 40);
+    assert.equal(s1.winningSpinsWithSymbol, 3);
+    assert.equal(s1.winRateWhenPresentPct, 75);
+    assert.equal(s1.avgWinWhenPresent, 15);
+    assert.equal(s1.avgNetWhenPresent, 5);
+
+    const imgGold = prob.perSymbolStatsMap['IMG-Vàng'];
+    assert.equal(imgGold.appearances, 2);
+    assert.equal(imgGold.winRateWhenPresentPct, 50);
+
+    const history = buildSpinHistory(spins, { limit: 5 });
+    assert.equal(history.length, 5);
+    // Most recent first (spinIndex 9 down to 5)
+    assert.equal(history[0].spinIndex, 9);
+    const fullHistory = buildSpinHistory(spins, { limit: 20 });
+    const byIdx = Object.fromEntries(fullHistory.map((h) => [h.spinIndex, h]));
+    assert.equal(byIdx[0].outcomeLabel, 'ĂN');
+    assert.equal(byIdx[0].netAmount, 20);
+    assert.ok(byIdx[0].symbolsPresent.includes('Scatter'));
+    assert.ok(byIdx[0].symbolsPresent.includes('S1'));
+    assert.equal(byIdx[1].outcomeLabel, 'HÒA');
+    assert.equal(byIdx[1].netAmount, 0);
+    assert.equal(byIdx[2].outcomeLabel, 'KHÔNG ĂN');
+    assert.equal(byIdx[2].netAmount, -10);
+
+    const rtpVol = analyzeRtpVolatility(spins, { initialBankroll: 1000, theoreticalRtp: 0.96 });
+    const forecast = buildNextSpinForecast({
+      spins,
+      probability: prob,
+      rtpVolatility: rtpVol,
+      calibration: { brierWin: 0.21, brierScatter: 0.07, calibrationError: 0.05 }
+    });
+    assert.ok(forecast.estimatedWinProbPct > 0 && forecast.estimatedWinProbPct < 100);
+    assert.ok(forecast.estimatedScatterProbPct > 0 && forecast.estimatedScatterProbPct < 100);
+    assert.ok(forecast.expectedPayoutMultiplier > 0);
+    assert.equal(forecast.calibrationBrierScore, 0.21);
+    assert.match(forecast.uncertaintyNote, /RNG|độc lập|không mang tính dự đoán chắc chắn/i);
   });
 });
 

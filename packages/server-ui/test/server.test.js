@@ -66,6 +66,13 @@ describe('@slot-intel/server-ui HTTP + SSE + Vision Integration', () => {
     assert.match(html, /Bảng phân tích quyết định AI/);
     assert.match(html, /Thông tin phiên chơi/);
     assert.match(html, /Phân tích Buy Bonus/);
+    assert.match(html, /Dự đoán lượt tiếp theo/);
+    assert.match(html, /Tỉ lệ ăn của từng hình ảnh trong game/);
+    assert.match(html, /Tỉ lệ ăn khi có hình/);
+    assert.match(html, /Thắng TB khi có hình/);
+    assert.match(html, /Lịch sử từng vòng quay/);
+    assert.match(html, /Cược bao nhiêu/);
+    assert.match(html, /Các hình nổi bật/);
     assert.match(html, /apple-mobile-web-app-capable/);
     assert.match(html, /manifest\.webmanifest/);
     assert.match(html, /lanUrlText/);
@@ -215,6 +222,28 @@ describe('@slot-intel/server-ui HTTP + SSE + Vision Integration', () => {
     assert.ok(Array.isArray(a.charts.balanceRtpSeries));
     assert.equal(a.charts.balanceRtpSeries.length, 1);
 
+    // Verify perSymbolStats, spinHistory, and nextSpinForecast
+    assert.ok(Array.isArray(a.perSymbolStats) && a.perSymbolStats.length >= 4);
+    const s1Stat = a.perSymbolStats.find((s) => s.symbol === 'S1');
+    assert.ok(s1Stat);
+    assert.equal(s1Stat.appearances, 1);
+    assert.equal(s1Stat.winRateWhenPresentPct, 100);
+    assert.equal(s1Stat.avgWinWhenPresent, 250);
+    assert.equal(s1Stat.avgNetWhenPresent, 150);
+
+    assert.ok(Array.isArray(a.spinHistory) && a.spinHistory.length === 1);
+    assert.equal(a.spinHistory[0].outcomeLabel, 'ĂN');
+    assert.equal(a.spinHistory[0].betAmount, 100);
+    assert.equal(a.spinHistory[0].winAmount, 250);
+    assert.equal(a.spinHistory[0].netAmount, 150);
+    assert.ok(a.spinHistory[0].symbolsPresent.includes('S1'));
+
+    assert.ok(a.nextSpinForecast);
+    assert.equal(typeof a.nextSpinForecast.estimatedWinProbPct, 'number');
+    assert.equal(typeof a.nextSpinForecast.estimatedScatterProbPct, 'number');
+    assert.equal(typeof a.nextSpinForecast.expectedPayoutMultiplier, 'number');
+    assert.equal(typeof a.nextSpinForecast.uncertaintyNote, 'string');
+
     // Cross-game contamination check: cannot post JILI-SuperAce spin into PG-Mahjong session
     const contaminated = await fetchJson(`${srv.url}/api/sessions/sess-mahjong-1/spins`, {
       method: 'POST',
@@ -336,8 +365,13 @@ describe('@slot-intel/server-ui HTTP + SSE + Vision Integration', () => {
     assert.ok(names.includes('recommendation'), `Missing recommendation in ${names.join(',')}`);
     assert.ok(names.includes('scatter_alert'), `Missing scatter_alert in ${names.join(',')}`);
     const spinEv = events.find((e) => e.event === 'spin_update');
+    const symEv = events.find((e) => e.event === 'symbol_stats');
     const recEv = events.find((e) => e.event === 'recommendation');
     assert.ok(spinEv.data.simpleDecision, 'Expected simpleDecision on SSE spin_update');
+    assert.ok(Array.isArray(spinEv.data.perSymbolStats), 'Expected perSymbolStats on SSE spin_update');
+    assert.ok(Array.isArray(spinEv.data.spinHistory), 'Expected spinHistory on SSE spin_update');
+    assert.ok(spinEv.data.nextSpinForecast, 'Expected nextSpinForecast on SSE spin_update');
+    assert.ok(Array.isArray(symEv.data.perSymbolStats), 'Expected perSymbolStats on SSE symbol_stats');
     assert.ok(recEv.data.simpleDecision, 'Expected simpleDecision on SSE recommendation');
 
     abortController.abort();
