@@ -284,8 +284,11 @@ const GENERIC_TITLE_IGNORE_PATTERNS = [
   /^(google\s*chrome|chrome|microsoft\s*edge|edge|safari|mozilla\s*firefox|firefox|brave|opera|cốc\s*cốc|coccoc)$/i,
   /^(navigation|new\s*tab|tab\s*mới|untitled|about:blank|loading|home|menu|settings?|slot\s*intel)$/i,
   /^(shbet|hi88|jun88|789bet|kubet|go88|sunwin|casino|nổ\s*hũ|no\s*hu|slot)$/i,
-  /^(số\s*dư|so\s*du|balance|cash|credit|wallet|cược|cuoc|bet|total\s*bet|thắng|thang|win|total\s*win|mua|buy|free\s*spin|freespin|scatter|wild|bonus|spin|quay|auto|autoplay|turbo|grand|major|minor|mini|jackpot)$/i,
+  /^(số\s*dư|so\s*du|dư|du|vốn|von|balance|cash|credit|wallet|cược|cuoc|mức\s*cược|muc\s*cuoc|tổng\s*cược|tong\s*cuoc|bet|total\s*bet|stake|thắng|thang|tổng\s*thắng|tong\s*thang|win|total\s*win|mua|buy|free\s*spin|freespin|scatter|wild|bonus|spin|quay|auto|autoplay|turbo|grand|major|minor|mini|jackpot)$/i,
+  /\b(tan\s*thu|khoi\s*dong|khui\s*dong|khuyen\s*mai|khuyen\s*ma|li\s*xi|tri\s*an|hoi\s*vien|hoan\s*tra|hong\s*bao|may\s*man|merry\s*christmas|trang\s*chu|cskh|tai\s*khoan|dang\s*nhap|dang\s*ky|nap\s*tien|rut\s*tien|diem\s*danh|gio\s*vang|su\s*kien|ho\s*tro|1000\s*ty)\b/i,
 ];
+
+const SLOT_HUD_CUE_RE = /\b(so\s*du|du|von|balance|cash|credit|wallet|cuoc|muc\s*cuoc|tong\s*cuoc|bet|total\s*bet|stake|thang|tong\s*thang|win|total\s*win|no\s*hu|jackpot|free\s*spin|scatter)\b/i;
 
 const WINDOW_BROWSER_SUFFIX_RE = /\s*[-–|]\s*(google\s*chrome|microsoft\s*edge|mozilla\s*firefox|safari|brave|opera|cốc\s*cốc|coccoc)\b.*$/i;
 const WINDOW_PORTAL_PREFIX_RE = /^(shbet|hi88|jun88|789bet|kubet|go88|sunwin|navigation)\s*[-–|:]\s*/i;
@@ -320,10 +323,61 @@ function isGenericOrNoiseLine(rawText) {
   for (const pat of GENERIC_TITLE_IGNORE_PATTERNS) {
     if (pat.test(clean) || pat.test(normalizeFold(clean))) return true;
   }
-  if (/^(số\s*dư|so\s*du|balance|cược|cuoc|bet|thắng|thang|win|mua|buy|free\s*spin)\s*[:\-]?\s*[\d.,]/i.test(clean)) {
+  if (/^(số\s*dư|so\s*du|dư|du|vốn|von|balance|cược|cuoc|mức\s*cược|muc\s*cuoc|tổng\s*cược|tong\s*cuoc|bet|thắng|thang|tổng\s*thắng|tong\s*thang|win|mua|buy|free\s*spin|nổ\s*hũ|no\s*hu|jackpot)\s*[:\-]?\s*[\d.,]/i.test(clean)) {
     return true;
   }
   return false;
+}
+
+function hasSlotHudCues(ocrLines) {
+  if (!Array.isArray(ocrLines) || ocrLines.length === 0) return false;
+  let numericCount = 0;
+  for (const line of ocrLines) {
+    const raw = String(line?.text ?? '').trim();
+    if (!raw) continue;
+    const norm = normalizeFold(raw);
+    if (SLOT_HUD_CUE_RE.test(norm) && /\d/.test(raw)) {
+      return true;
+    }
+    if (/\b(so\s*du|balance|cuoc|bet|thang|win)\b/i.test(norm)) {
+      return true;
+    }
+    if (/^\s*[$€£₫]?\s*\d[\d.,]*\s*[kKmMđ₫]?\s*$/.test(raw)) {
+      numericCount++;
+    }
+  }
+  return numericCount >= 2;
+}
+
+function hasValidReelStructure(frame) {
+  if (!frame?.data || frame.format === 'ocr' || isUniformFrame(frame)) return false;
+  const crop = cropFrame(frame, DEFAULT_FALLBACK_ROIS.reelGrid);
+  const w = crop.width;
+  const h = crop.height;
+  if (w < 40 || h < 30) return false;
+
+  // Measure luminance contrast and edge density inside reel grid ROI
+  let minL = 255;
+  let maxL = 0;
+  let edges = 0;
+  let samples = 0;
+  const stepX = Math.max(1, Math.floor(w / 48));
+  const stepY = Math.max(1, Math.floor(h / 36));
+  for (let y = stepY; y < h - stepY; y += stepY) {
+    for (let x = stepX; x < w - stepX; x += stepX) {
+      const idx = (y * w + x) * 4;
+      const l = 0.299 * crop.data[idx] + 0.587 * crop.data[idx + 1] + 0.114 * crop.data[idx + 2];
+      const idxR = (y * w + (x + 1)) * 4;
+      const lr = 0.299 * crop.data[idxR] + 0.587 * crop.data[idxR + 1] + 0.114 * crop.data[idxR + 2];
+      if (l < minL) minL = l;
+      if (l > maxL) maxL = l;
+      if (Math.abs(l - lr) > 16) edges++;
+      samples++;
+    }
+  }
+  const contrast = maxL - minL;
+  const edgeRatio = samples > 0 ? edges / samples : 0;
+  return contrast >= 45 && edgeRatio >= 0.04;
 }
 
 function cleanWindowTitleCandidate(windowTitle) {
@@ -340,13 +394,16 @@ function cleanWindowTitleCandidate(windowTitle) {
 
 function isUniformFrame(frame) {
   if (!frame?.data || frame.format === 'ocr') return false;
-  const len = frame.data.length;
-  if (len < 16) return true;
+  const pixels = Math.floor(frame.data.length / 4);
+  if (pixels < 4) return true;
   const r0 = frame.data[0];
   const g0 = frame.data[1];
   const b0 = frame.data[2];
-  const step = Math.max(4, Math.floor(len / 200) & ~3);
-  for (let i = 0; i < len; i += step) {
+  // Prime-aligned pixel stride avoids moire aliasing on periodic test stripes
+  let pixelStep = Math.max(1, Math.floor(pixels / 251));
+  if (pixelStep % 2 === 0) pixelStep += 1;
+  for (let p = 0; p < pixels; p += pixelStep) {
+    const i = p * 4;
     if (
       Math.abs(frame.data[i] - r0) > 4 ||
       Math.abs(frame.data[i + 1] - g0) > 4 ||
@@ -524,8 +581,30 @@ export class GameDetector {
     const sessionKey = context.sessionId ?? '__default__';
     const aspect = frame.height > 0 ? frame.width / frame.height : 0;
 
-    // 1. Explicit user game selection
+    // 1. Explicit user game selection (including 'universal-slot')
     if (rawHint && rawHint.toLowerCase() !== 'auto' && rawHint.toLowerCase() !== 'unknown') {
+      if (rawHint.toLowerCase() === 'universal-slot') {
+        const { rois, applied } = mergeRois(DEFAULT_FALLBACK_ROIS, roiOverrides);
+        const res = {
+          recognized: true,
+          autoDiscovered: true,
+          universalMode: true,
+          gameId: 'universal-slot',
+          gameName: 'Nổ Hũ (Tự động)',
+          provider: 'universal',
+          layout: { cols: 5, rows: 3 },
+          reelLayout: '5x3',
+          hasBuyFeature: null,
+          isCascadingGame: false,
+          theoreticalRtp: null,
+          rois,
+          roiOverridesApplied: applied,
+          confidence: 0.78,
+          matchDetails: { hinted: true, gameHint: rawHint },
+        };
+        this.activeGamesBySession.set(sessionKey, res);
+        return res;
+      }
       const hintedProfile = this.getProfile(rawHint);
       if (hintedProfile) {
         const visualResult = this.#scoreVisual(hintedProfile, frame, aspect);
@@ -655,23 +734,29 @@ export class GameDetector {
       return res;
     }
 
-    // 3. Auto-discover unrecognized slot title from top header OCR lines or windowTitle
+    // 3. Preserve active recognized game when no new title matched (e.g. spin frame omits title banner),
+    //    or auto-discover a new title / universal-slot when slot HUD cues or valid reel grid appear.
     const knownTitleMatched = candidates.some((c) => c.titleScore >= 0.8);
-    const discovered = !knownTitleMatched
-      ? this.#autoDiscoverTitle(frame, windowTitle, ocrLines, roiOverrides)
-      : null;
-    if (discovered) {
-      this.activeGamesBySession.set(sessionKey, discovered);
-      return discovered;
-    }
-
-    // 4. Preserve active recognized game when spin frames temporarily omit the title banner
+    const hudCuesPresent = hasSlotHudCues(ocrLines);
+    const reelStructurePresent = hasValidReelStructure(frame);
     const prevGame = context.previousGame ?? this.activeGamesBySession.get(sessionKey) ?? null;
     const hasSessionOrHudSignal = Boolean(
       context.previousGame ||
       context.sessionId ||
       ocrLines.length > 0
     );
+
+    const specificDiscovered = !knownTitleMatched
+      ? this.#autoDiscoverSpecificTitle(frame, windowTitle, ocrLines, roiOverrides, {
+          hudCuesPresent,
+          reelStructurePresent,
+        })
+      : null;
+    if (specificDiscovered) {
+      this.activeGamesBySession.set(sessionKey, specificDiscovered);
+      return specificDiscovered;
+    }
+
     if (
       context.preservePrevious !== false &&
       prevGame?.recognized &&
@@ -684,12 +769,39 @@ export class GameDetector {
         rois,
         roiOverridesApplied: applied || prevGame.roiOverridesApplied,
         preservedFromPrevious: true,
-        confidence: Number(Math.max(0.58, prevGame.confidence * 0.92).toFixed(4)),
+        confidence: Number(Math.max(0.70, prevGame.confidence * 0.94).toFixed(4)),
         matchDetails: {
           ...(prevGame.matchDetails ?? {}),
           preservedFromPrevious: true,
         },
       };
+    }
+
+    if (!knownTitleMatched && (hudCuesPresent || reelStructurePresent)) {
+      const { rois, applied } = mergeRois(DEFAULT_FALLBACK_ROIS, roiOverrides);
+      const universal = {
+        recognized: true,
+        autoDiscovered: true,
+        universalMode: true,
+        gameId: 'universal-slot',
+        gameName: 'Nổ Hũ (Tự động)',
+        provider: 'universal',
+        layout: { cols: 5, rows: 3 },
+        reelLayout: '5x3',
+        hasBuyFeature: null,
+        isCascadingGame: false,
+        theoreticalRtp: null,
+        rois,
+        roiOverridesApplied: applied,
+        confidence: hudCuesPresent && reelStructurePresent ? 0.82 : 0.74,
+        matchDetails: {
+          autoDiscovered: true,
+          universalMode: true,
+          source: hudCuesPresent ? 'slot-hud-cues' : 'reel-grid-structure',
+        },
+      };
+      this.activeGamesBySession.set(sessionKey, universal);
+      return universal;
     }
 
     return this.#unknownResult(
@@ -699,11 +811,10 @@ export class GameDetector {
     );
   }
 
-  #autoDiscoverTitle(frame, windowTitle, ocrLines, roiOverrides) {
+  #autoDiscoverSpecificTitle(frame, windowTitle, ocrLines, roiOverrides, cues = {}) {
     const imgH = frame?.height > 0 ? frame.height : 720;
     const headerThresholdY = imgH * 0.28;
 
-    // Prefer top header OCR lines first
     const headerLines = ocrLines
       .filter((l) => {
         const hasY = typeof l?.y === 'number' && Number.isFinite(l.y);
@@ -724,31 +835,31 @@ export class GameDetector {
     }
 
     if (!rawCandidate) return null;
-
     const slug = slugifyTitle(rawCandidate);
     if (!slug || slug.length < 3) return null;
 
-    const gameId = `auto-${slug}`;
     const { rois, applied } = mergeRois(DEFAULT_FALLBACK_ROIS, roiOverrides);
-
     return {
       recognized: true,
       autoDiscovered: true,
-      gameId,
+      universalMode: true,
+      gameId: `auto-${slug}`,
       gameName: rawCandidate,
       provider: 'auto-discovered',
       layout: { cols: 5, rows: 3 },
       reelLayout: '5x3',
-      hasBuyFeature: true,
+      hasBuyFeature: null,
       isCascadingGame: false,
       theoreticalRtp: null,
       rois,
       roiOverridesApplied: applied,
-      confidence: 0.62,
+      confidence: cues.hudCuesPresent || cues.reelStructurePresent ? 0.76 : 0.70,
       matchDetails: {
         autoDiscovered: true,
         source,
         rawCandidate,
+        hudCuesPresent: Boolean(cues.hudCuesPresent),
+        reelStructurePresent: Boolean(cues.reelStructurePresent),
       },
     };
   }

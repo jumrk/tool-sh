@@ -538,4 +538,108 @@ describe('VisionPipeline end-to-end Spin Lifecycle & Rejection', () => {
     assert.equal(rResult.observation.balanceAfter, 1045);
     assert.ok(rResult.observation.recognitionConfidence >= 0.8);
   });
+
+  it('handles Universal Any-Slot Mode with 10k OCR shorthand and visual reel-motion fallback', async () => {
+    const pipeline = new VisionPipeline({
+      sessionId: 'sess-universal-motion',
+      extractorOptions: { settleFramesRequired: 1 },
+    });
+
+    // Helper: draw custom unlisted slot reel canvas (non-canonical art, sharp high-contrast blocks)
+    const makeUnlistedSlotPng = (seed, blurred = false) => {
+      const w = 640;
+      const h = 360;
+      const data = new Uint8Array(w * h * 4);
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          const i = (y * w + x) * 4;
+          if (blurred) {
+            // Vertical motion streaks in reel area
+            const colBand = (x + seed * 11) % 32 < 16;
+            data[i] = colBand ? 90 : 120;
+            data[i + 1] = colBand ? 75 : 100;
+            data[i + 2] = colBand ? 110 : 135;
+          } else {
+            const tile = (((x + seed * 19) >> 4) + ((y + seed * 13) >> 4)) % 4;
+            const ring = ((x + seed) % 6 < 3) ^ ((y + seed) % 6 < 3);
+            const colors = [
+              [220, 175, 40],
+              [35, 160, 120],
+              [200, 55, 70],
+              [45, 95, 210],
+            ];
+            const c = colors[tile];
+            const shade = ring ? 1.0 : 0.55;
+            data[i] = Math.round(c[0] * shade);
+            data[i + 1] = Math.round(c[1] * shade);
+            data[i + 2] = Math.round(c[2] * shade);
+          }
+          data[i + 3] = 255;
+        }
+      }
+      return PngCodec.encode({ width: w, height: h, data });
+    };
+
+    // 1. IDLE baseline frame on brand-new unlisted slot game with 10k/500k OCR
+    const r1 = await pipeline.processFrame({
+      sessionId: 'sess-universal-motion',
+      platform: 'windows',
+      format: 'png',
+      frameBase64: makeUnlistedSlotPng(1, false).toString('base64'),
+      windowTitle: 'SHBET - Navigation - Google Chrome',
+      timestamp: 1000,
+      ocrLines: [
+        { text: 'Vốn: 500k', x: 440, y: 315, width: 120, height: 18 },
+        { text: 'Tổng cược: 10k', x: 80, y: 315, width: 110, height: 18 },
+        { text: 'Tổng thắng: 0', x: 260, y: 315, width: 110, height: 18 },
+      ],
+    });
+    assert.equal(r1.state, SPIN_STATES.IDLE);
+    assert.equal(r1.game.recognized, true);
+    assert.equal(r1.game.gameId, 'universal-slot');
+    assert.ok(r1.game.confidence >= 0.70);
+
+    // 2. SPINNING frame (visual reel motion/blur, NO ocrLines passed)
+    const r2 = await pipeline.processFrame({
+      sessionId: 'sess-universal-motion',
+      platform: 'windows',
+      format: 'png',
+      frameBase64: makeUnlistedSlotPng(2, true).toString('base64'),
+      windowTitle: 'Google Chrome',
+      timestamp: 1400,
+    });
+    assert.equal(r2.state, SPIN_STATES.SPINNING);
+    assert.equal(r2.observation, null);
+
+    // 3. First settled frame -> SETTLING
+    const settledPng = makeUnlistedSlotPng(3, false).toString('base64');
+    const r3 = await pipeline.processFrame({
+      sessionId: 'sess-universal-motion',
+      platform: 'windows',
+      format: 'png',
+      frameBase64: settledPng,
+      windowTitle: 'Google Chrome',
+      timestamp: 1900,
+    });
+    assert.equal(r3.state, SPIN_STATES.SETTLING);
+
+    // 4. Confirmation settled frame (NO ocrLines on settled frame -> visual motion fallback emits!)
+    const r4 = await pipeline.processFrame({
+      sessionId: 'sess-universal-motion',
+      platform: 'windows',
+      format: 'png',
+      frameBase64: settledPng,
+      windowTitle: 'Google Chrome',
+      timestamp: 2200,
+    });
+    assert.equal(r4.state, SPIN_STATES.RESULT_READY);
+    assert.equal(r4.extraction.accepted, true);
+    assert.ok(r4.extraction.qualityFlags.includes('visual_motion_fallback'));
+    assert.ok(r4.observation);
+    assert.equal(r4.observation.gameId, 'universal-slot');
+    assert.equal(r4.observation.betAmount, 10000);
+    assert.equal(r4.observation.balanceBefore, 500000);
+    assert.equal(r4.observation.balanceAfter, 490000);
+    assert.equal(r4.observation.source, 'vision-motion');
+  });
 });

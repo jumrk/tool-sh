@@ -291,6 +291,7 @@ private struct WebViewContainer: UIViewRepresentable {
         config.defaultWebpagePreferences.preferredContentMode = .mobile
 
         let webView = WKWebView(frame: .zero, configuration: config)
+        webView.customUserAgent = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"
         webView.allowsBackForwardNavigationGestures = true
         webView.scrollView.contentInsetAdjustmentBehavior = .automatic
         model.attach(webView: webView)
@@ -314,21 +315,26 @@ struct WebGameObserverView: View {
     private let captureTimer = Timer.publish(every: 0.9, on: .main, in: .common).autoconnect()
 
     var body: some View {
-        ZStack(alignment: .topLeading) {
-            VStack(spacing: 0) {
-                if !sharedState.isFullGameMode {
-                    urlBar
-                    liveAiHudStrip
+        GeometryReader { geo in
+            ZStack(alignment: .topLeading) {
+                VStack(spacing: 0) {
+                    if !sharedState.isFullGameMode {
+                        urlBar
+                        liveAiHudStrip
+                    }
+                    WebViewContainer(model: webModel)
+                        .id("persistent-slot-webview")
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .ignoresSafeArea(.keyboard, edges: .bottom)
+                        .ignoresSafeArea(.container, edges: sharedState.isFullGameMode ? .bottom : [])
                 }
-                WebViewContainer(model: webModel)
-                    .id("persistent-slot-webview")
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .ignoresSafeArea(.keyboard, edges: .bottom)
-            }
 
-            if sharedState.isFullGameMode {
-                floatingMiniAiPill
+                if sharedState.isFullGameMode {
+                    floatingMiniAiPill(containerSize: geo.size)
+                }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .ignoresSafeArea(.container, edges: sharedState.isFullGameMode ? .bottom : [])
         }
         .background(Color(red: 0.04, green: 0.06, blue: 0.10))
         .onReceive(captureTimer) { _ in
@@ -531,7 +537,7 @@ struct WebGameObserverView: View {
         )
     }
 
-    private var floatingMiniAiPill: some View {
+    private func floatingMiniAiPill(containerSize: CGSize) -> some View {
         let snap = sharedState.snapshot
         let simple = snap.resolvedSimpleDecision
         let rec = snap.recommendation
@@ -539,13 +545,18 @@ struct WebGameObserverView: View {
         let betAmount = simple?.recommendedBetAmount ?? rec?.suggestedBet ?? rec?.currentBet
         let buyDecision = simple?.buyBonusDecision ?? "CHƯA ĐỦ DỮ LIỆU MUA HŨ"
 
+        let maxX = max(4, containerSize.width - 290)
+        let maxY = max(4, containerSize.height - 76)
+        let clampedX = min(max(4, pillOffset.width + dragTranslation.width), maxX)
+        let clampedY = min(max(4, pillOffset.height + dragTranslation.height), maxY)
+
         return VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 6) {
                 Image("SlotIntelLogo")
                     .resizable()
                     .scaledToFit()
-                    .frame(width: 18, height: 18)
-                    .clipShape(RoundedRectangle(cornerRadius: 4))
+                    .frame(width: 22, height: 22)
+                    .clipShape(RoundedRectangle(cornerRadius: 5))
 
                 Text(action)
                     .font(.caption2.weight(.bold))
@@ -605,18 +616,15 @@ struct WebGameObserverView: View {
                 .stroke(Color.white.opacity(0.22), lineWidth: 1)
         )
         .shadow(color: .black.opacity(0.45), radius: 6, x: 0, y: 3)
-        .offset(
-            x: max(4, pillOffset.width + dragTranslation.width),
-            y: max(4, pillOffset.height + dragTranslation.height)
-        )
+        .offset(x: clampedX, y: clampedY)
         .gesture(
             DragGesture(minimumDistance: 6)
                 .updating($dragTranslation) { value, state, _ in
                     state = value.translation
                 }
                 .onEnded { value in
-                    pillOffset.width = max(4, pillOffset.width + value.translation.width)
-                    pillOffset.height = max(4, pillOffset.height + value.translation.height)
+                    pillOffset.width = min(max(4, pillOffset.width + value.translation.width), maxX)
+                    pillOffset.height = min(max(4, pillOffset.height + value.translation.height), maxY)
                 }
         )
     }

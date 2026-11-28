@@ -211,6 +211,10 @@ input:focus {
 
 /* Buttons */
 .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
   border: 1px solid transparent;
   border-radius: var(--radius-sm);
   padding: 7px 12px;

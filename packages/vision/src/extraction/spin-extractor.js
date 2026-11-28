@@ -82,8 +82,10 @@ export class SpinDataExtractor {
     this.settleCount = 0;
     this.settleRetries = 0;
     this.lastStableBalance = null;
+    this.lastValidBetAmount = null;
     this.lastWinAmount = 0;
     this.pendingBalanceBefore = null;
+    this.sawVisualSpinMotion = false;
     this.lastGameId = null;
     this.activeCascade = null;
   }
@@ -235,17 +237,18 @@ export class SpinDataExtractor {
     // Transition from RESULT_READY / BONUS_POPUP on next frame
     if (this.state === SPIN_STATES.RESULT_READY || this.state === SPIN_STATES.BONUS_POPUP) {
       if (isHighMotion || ocrSpinCue) {
-        this.#beginNewSpin();
+        this.#beginNewSpin(isHighMotion);
       } else {
         this.state = SPIN_STATES.IDLE;
         this.activeCascade = null;
+        this.sawVisualSpinMotion = false;
       }
     }
 
     // Handle IDLE state
     if (this.state === SPIN_STATES.IDLE && !options.forceEvaluate) {
       if (ocrSpinCue || (isHighMotion && (!hasOcrLines || currentlyBlurred))) {
-        this.#beginNewSpin();
+        this.#beginNewSpin(isHighMotion);
         return {
           state: this.state,
           accepted: true,
@@ -263,6 +266,9 @@ export class SpinDataExtractor {
       // First static baseline frame OR real balance/win delta check when ocrLines are supplied
       if (this.lastStableBalance === null || hasOcrLines) {
         const idleOcr = await this.#extractMergedOcr(captured.frame, gameResult.rois, ocrLines);
+        if (idleOcr.values.betAmount !== null && idleOcr.values.betAmount > 0) {
+          this.lastValidBetAmount = idleOcr.values.betAmount;
+        }
         if (this.lastStableBalance === null) {
           if (idleOcr.values.balance !== null && idleOcr.meanOcrConfidence >= this.minOcrConfidence) {
             this.lastStableBalance = idleOcr.values.balance;
@@ -415,6 +421,7 @@ export class SpinDataExtractor {
       }
 
       if (!isLowMotion && !(wasBlurred && !currentlyBlurred) && !settledByBalanceDelta) {
+        if (isHighMotion) this.sawVisualSpinMotion = true;
         return {
           state: this.state,
           accepted: true,
@@ -520,9 +527,20 @@ export class SpinDataExtractor {
           gameId: gameResult.gameId,
         });
 
+    const visualFallbackActive = Boolean(
+      this.sawVisualSpinMotion &&
+      !isOcrOnlyFrame &&
+      !symbols.isBlurred &&
+      this.lastValidBetAmount !== null &&
+      this.lastValidBetAmount > 0 &&
+      (ocr.values.betAmount === null || ocr.values.balance === null)
+    );
+
     const verification = this.#verifyExtraction(symbols, ocr, {
       hasOcrLines: ocr.usedOcrLines,
       isOcrOnlyFrame,
+      visualFallbackActive,
+      universalMode: Boolean(gameResult.universalMode),
     });
     if (!verification.valid) {
       this.settleRetries += 1;
@@ -530,6 +548,7 @@ export class SpinDataExtractor {
         this.state = SPIN_STATES.IDLE;
         this.settleRetries = 0;
         this.activeCascade = null;
+        this.sawVisualSpinMotion = false;
       }
       return {
         state: this.state,
@@ -557,12 +576,22 @@ export class SpinDataExtractor {
     };
     const cascadeCount = Math.max(1, cascadeSummary.waves || 1);
 
-    const betAmount = ocr.values.betAmount;
+    const betAmount = (ocr.values.betAmount !== null && ocr.values.betAmount > 0)
+      ? ocr.values.betAmount
+      : this.lastValidBetAmount;
     const winAmount = Math.max(ocr.values.winAmount ?? 0, cascadeSummary.maxWinAmount ?? 0);
-    const balanceAfter = ocr.values.balance;
-    const balanceBefore = this.pendingBalanceBefore ?? this.lastStableBalance ?? balanceAfter;
-    const freeSpinCount = ocr.values.freeSpinCounter ?? 0;
-    const buyFeatureCost = gameResult.hasBuyFeature === false ? 0 : (ocr.values.buyFeatureCost ?? 0);
+    const balanceBefore = this.pendingBalanceBefore ?? this.lastStableBalance ?? (ocr.values.balance ?? 0);
+    const balanceAfter = ocr.values.balance !== null
+      ? ocr.values.balance
+      : Math.max(0, Number((balanceBefore - betAmount + winAmount).toFixed(4)));
+    const fsFieldConf = ocr.fields?.freeSpinCounter?.confidence ?? 0;
+    const buyFieldConf = ocr.fields?.buyFeatureCost?.confidence ?? 0;
+    const freeSpinCount = (visualFallbackActive || fsFieldConf < this.minOcrConfidence)
+      ? 0
+      : (ocr.values.freeSpinCounter ?? 0);
+    const buyFeatureCost = (gameResult.hasBuyFeature === false || visualFallbackActive || buyFieldConf < this.minOcrConfidence)
+      ? 0
+      : (ocr.values.buyFeatureCost ?? 0);
     const scatterCount = Math.max(
       ocr.values.scatterCount ?? 0,
       symbols.counts.scatterCount,
@@ -579,22 +608,29 @@ export class SpinDataExtractor {
       )
     );
 
+    const trustedCvTriggers = !gameResult.universalMode || symbols.meanConfidence >= 0.80;
     const hasBonusTrigger =
-      scatterCount >= 3 ||
-      symbols.counts.bonusCount >= 3 ||
+      (ocr.values.scatterCount ?? 0) >= 3 ||
+      (trustedCvTriggers && (scatterCount >= 3 || symbols.counts.bonusCount >= 3)) ||
       isFreeSpin;
 
     this.state = hasBonusTrigger ? SPIN_STATES.BONUS_POPUP : SPIN_STATES.RESULT_READY;
     this.lastStableBalance = balanceAfter;
+    this.lastValidBetAmount = betAmount;
     this.lastWinAmount = winAmount;
     this.pendingBalanceBefore = null;
     this.activeCascade = null;
+    const usedVisualFallback = visualFallbackActive;
+    this.sawVisualSpinMotion = false;
 
     const qualityFlags = cascadeCount > 1
       ? ['verified_spin_result', 'cascade_aggregated']
       : ['verified_spin_result'];
     if (ocr.usedOcrLines) {
       qualityFlags.push('auto_ocr_merged');
+    }
+    if (usedVisualFallback) {
+      qualityFlags.push('visual_motion_fallback');
     }
 
     const observation = {
@@ -621,7 +657,7 @@ export class SpinDataExtractor {
       recognitionConfidence: verification.overallConfidence,
       source: isOcrOnlyFrame
         ? (captured.platform === 'ios' ? 'ios-ocr' : 'auto-ocr')
-        : (ocr.usedOcrLines ? 'auto-ocr' : (captured.platform ?? 'vision')),
+        : (ocr.usedOcrLines ? 'auto-ocr' : (usedVisualFallback ? 'vision-motion' : (captured.platform ?? 'vision'))),
     };
 
     return {
@@ -638,9 +674,10 @@ export class SpinDataExtractor {
     };
   }
 
-  #beginNewSpin() {
+  #beginNewSpin(isVisualMotion = false) {
     this.state = SPIN_STATES.SPINNING;
     this.pendingBalanceBefore = this.lastStableBalance;
+    this.sawVisualSpinMotion = Boolean(isVisualMotion);
     this.settleCount = 0;
     this.settleRetries = 0;
     this.activeCascade = {
@@ -688,12 +725,14 @@ export class SpinDataExtractor {
     const reasons = [];
     const hasOcrLines = Boolean(context.hasOcrLines);
     const isOcrOnlyFrame = Boolean(context.isOcrOnlyFrame);
+    const visualFallbackActive = Boolean(context.visualFallbackActive);
+    const universalMode = Boolean(context.universalMode);
 
     if (symbols.isBlurred) {
       flags.push('motion_blur_detected');
       reasons.push(`Reel grid motion blur detected (sharpness=${symbols.meanSharpness})`);
     }
-    if (!hasOcrLines && !isOcrOnlyFrame) {
+    if (!hasOcrLines && !isOcrOnlyFrame && !universalMode) {
       if (symbols.meanConfidence < this.minSymbolConfidence) {
         flags.push('low_symbol_confidence');
         reasons.push(`Symbol confidence ${symbols.meanConfidence} < ${this.minSymbolConfidence}`);
@@ -704,25 +743,35 @@ export class SpinDataExtractor {
       }
     }
 
-    if (ocr.values.betAmount === null || ocr.values.betAmount <= 0) {
-      flags.push('invalid_bet_ocr');
-      reasons.push('Bet amount OCR missing or non-positive');
-    }
-    if (ocr.values.balance === null || ocr.values.balance < 0) {
-      flags.push('invalid_balance_ocr');
-      reasons.push('Balance OCR missing or negative');
-    }
-    if (ocr.meanOcrConfidence < this.minOcrConfidence) {
-      flags.push('low_ocr_confidence');
-      reasons.push(`OCR confidence ${ocr.meanOcrConfidence} < ${this.minOcrConfidence}`);
+    if (!visualFallbackActive) {
+      if (ocr.values.betAmount === null || ocr.values.betAmount <= 0) {
+        flags.push('invalid_bet_ocr');
+        reasons.push('Bet amount OCR missing or non-positive');
+      }
+      if (ocr.values.balance === null || ocr.values.balance < 0) {
+        flags.push('invalid_balance_ocr');
+        reasons.push('Balance OCR missing or negative');
+      }
+      if (ocr.meanOcrConfidence < this.minOcrConfidence) {
+        flags.push('low_ocr_confidence');
+        reasons.push(`OCR confidence ${ocr.meanOcrConfidence} < ${this.minOcrConfidence}`);
+      }
     }
 
     const cvWeight = isOcrOnlyFrame
       ? 0
-      : (hasOcrLines && symbols.meanConfidence < this.minSymbolConfidence ? 0.15 : 0.58);
+      : (hasOcrLines || universalMode || visualFallbackActive) && symbols.meanConfidence < this.minSymbolConfidence
+        ? 0.15
+        : 0.58;
+    const ocrEffectiveConf = visualFallbackActive
+      ? Math.max(0.70, ocr.meanOcrConfidence || 0.70)
+      : ocr.meanOcrConfidence;
+    const symbolEffectiveConf = (universalMode && !symbols.isBlurred && symbols.meanConfidence < this.minSymbolConfidence)
+      ? 0.72
+      : symbols.meanConfidence;
     const ocrWeight = 1 - cvWeight;
     const overallConfidence = Number(
-      (cvWeight * symbols.meanConfidence + ocrWeight * ocr.meanOcrConfidence).toFixed(4)
+      (cvWeight * symbolEffectiveConf + ocrWeight * ocrEffectiveConf).toFixed(4)
     );
 
     if (overallConfidence < this.minOverallConfidence) {
@@ -745,8 +794,10 @@ export class SpinDataExtractor {
     this.settleCount = 0;
     this.settleRetries = 0;
     this.lastStableBalance = null;
+    this.lastValidBetAmount = null;
     this.lastWinAmount = 0;
     this.pendingBalanceBefore = null;
+    this.sawVisualSpinMotion = false;
     this.lastGameId = nextGameId;
     this.activeCascade = null;
   }

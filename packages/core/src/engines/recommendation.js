@@ -114,7 +114,7 @@ function buildSimpleDecision({
       : roundToPracticalDenomination(safeBetRange.min, riskManagement.maxSafeBet || null);
   }
 
-  const buyBonusDecision = buyFeature.buyBonusDecision ?? (
+  let buyBonusDecision = buyFeature.buyBonusDecision ?? (
     buyFeature.hasBuyFeature === false
       ? 'GAME KHÔNG CÓ MUA HŨ'
       : buyFeature.shouldAvoidBuy
@@ -123,6 +123,13 @@ function buildSimpleDecision({
             : 'CHƯA ĐỦ DỮ LIỆU MUA HŨ')
         : 'CÓ THỂ CÂN NHẮC MUA HŨ'
   );
+  if (
+    status === 'KHÔNG NÊN MUA BONUS' &&
+    buyFeature.hasBuyFeature !== false &&
+    (buyFeature.sufficientSample || buyFeature.exceedsBankrollLimit || !buyFeature.affordable)
+  ) {
+    buyBonusDecision = 'KHÔNG NÊN MUA HŨ';
+  }
 
   const maxSafeBuyPrice =
     buyFeature.hasBuyFeature === false

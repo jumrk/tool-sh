@@ -711,7 +711,7 @@ export class OcrEngine {
     const fieldSpecs = [
       {
         name: 'balance',
-        pattern: /\b(so\s*du|tien\s*con|balance|cash|credit|wallet)\b/i,
+        pattern: /\b(so\s*du|tien\s*con|balance|cash|credit|wallet|du|von)\b/i,
       },
       {
         name: 'betAmount',
@@ -724,6 +724,10 @@ export class OcrEngine {
       {
         name: 'buyFeatureCost',
         pattern: /\b(mua\s*hu|mua\s*tinh\s*nang|mua\s*bonus|mua|buy\s*feature|buy\s*bonus|buy)\b/i,
+      },
+      {
+        name: 'jackpotAmount',
+        pattern: /\b(no\s*hu|jackpot|grand)\b/i,
       },
       {
         name: 'freeSpinCounter',
@@ -831,6 +835,7 @@ export class OcrEngine {
         balance: fields.balance?.value ?? null,
         freeSpinCounter: fields.freeSpinCounter?.value ?? 0,
         buyFeatureCost: fields.buyFeatureCost?.value ?? 0,
+        jackpotAmount: fields.jackpotAmount?.value ?? null,
         scatterCount: fields.scatterCount?.value ?? null,
       },
       meanOcrConfidence,

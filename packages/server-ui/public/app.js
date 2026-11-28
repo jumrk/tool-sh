@@ -19,6 +19,14 @@ const state = {
 const $ = (id) => document.getElementById(id);
 
 const GAME_CATALOG = {
+  'universal-slot': {
+    gameId: 'universal-slot',
+    gameName: 'Nổ Hũ (Tự động)',
+    provider: 'Universal',
+    theoreticalRtp: 96.5,
+    hasBuyFeature: null,
+    windowTitle: 'Nổ Hũ (Tự động)',
+  },
   'PG-MahjongWays2': {
     gameId: 'PG-MahjongWays2',
     gameName: 'Mahjong Ways 2',
@@ -1184,10 +1192,14 @@ async function ensureActiveSession(preferredGameId = null) {
   if (catalogGame) {
     ({ gameId, gameName, provider, theoreticalRtp, hasBuyFeature } = catalogGame);
   } else {
-    const preset = $('inputGamePreset').value.split('|');
-    [gameId, gameName, provider, theoreticalRtp, hasBuyFeature] = preset;
-    theoreticalRtp = Number(theoreticalRtp);
-    hasBuyFeature = hasBuyFeature === 'true';
+    const preset = $('inputGamePreset')?.value?.split('|') || [];
+    if (preset.length >= 4) {
+      [gameId, gameName, provider, theoreticalRtp, hasBuyFeature] = preset;
+      theoreticalRtp = Number(theoreticalRtp);
+      hasBuyFeature = hasBuyFeature === 'true';
+    } else {
+      ({ gameId, gameName, provider, theoreticalRtp, hasBuyFeature } = GAME_CATALOG['universal-slot']);
+    }
   }
 
   const bankroll = Number($('inputBankroll').value) || 100000;

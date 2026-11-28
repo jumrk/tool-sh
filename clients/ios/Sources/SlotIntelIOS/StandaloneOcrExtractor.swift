@@ -182,16 +182,18 @@ public struct StandaloneGameProfile: Codable, Sendable, Equatable {
         )
     ]
 
-    public static let unknown = StandaloneGameProfile(
-        gameId: "unknown-slot",
-        gameName: "Slot Chưa Nhận Diện",
-        provider: "Unknown",
+    public static let universal = StandaloneGameProfile(
+        gameId: "universal-slot",
+        gameName: "Nổ Hũ (Tự động)",
+        provider: "Universal",
         theoreticalRtp: nil,
         hasBuyFeature: true,
         defaultScatterProb: 0.08,
         gridCols: 5,
         gridRows: 3
     )
+
+    public static let unknown = universal
 }
 
 public struct ExtractedHudFields: Sendable, Equatable {
@@ -388,7 +390,8 @@ public final class StandaloneOcrExtractor: @unchecked Sendable {
 
         // Auto-discover new/unlisted slot title from top header OCR lines ONLY when slot HUD (balance/bet) is present.
         let hud = extractFields(from: ocrLines)
-        if (hud.balance != nil || hud.betAmount != nil),
+        if !isPromoLobbyScreen(ocrLines: ocrLines, hud: hud),
+           (hud.balance != nil || hud.betAmount != nil),
            let discoveredTitle = discoverHeaderGameTitle(ocrLines: ocrLines, imageHeight: imageHeight) {
             let slug = slugifyTitle(discoveredTitle)
             return StandaloneGameProfile(
@@ -403,7 +406,24 @@ public final class StandaloneOcrExtractor: @unchecked Sendable {
             )
         }
 
-        return StandaloneGameProfile.unknown
+        return StandaloneGameProfile.universal
+    }
+
+    private static let promoLobbyKeywords: [String] = [
+        "tan thu", "khoi dong", "khui dong", "li xi", "tri an", "hoi vien", "hoan tra",
+        "khuyen mai", "khuyen ma", "hong bao", "shbet", "trang chu", "cskh",
+        "tai khoan", "dang nhap", "dang ky", "nap tien", "rut tien", "1000 ty"
+    ]
+
+    private static func isPromoLobbyScreen(ocrLines: [OcrLinePayload], hud: ExtractedHudFields) -> Bool {
+        if hud.balance != nil || hud.betAmount != nil || hud.winAmount != nil || hud.hasSpinCue || hud.scatterCount > 0 {
+            return false
+        }
+        let corpus = ocrLines
+            .map(\.text)
+            .joined(separator: " ")
+            .folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "vi_VN"))
+        return promoLobbyKeywords.contains(where: { corpus.contains($0) })
     }
 
     private static func discoverHeaderGameTitle(ocrLines: [OcrLinePayload], imageHeight: Int) -> String? {
@@ -573,15 +593,15 @@ public final class StandaloneOcrExtractor: @unchecked Sendable {
     #endif
 
     private func resolveActiveGame(detected: StandaloneGameProfile) -> StandaloneGameProfile {
-        if detected.gameId == StandaloneGameProfile.unknown.gameId {
+        if detected.gameId == StandaloneGameProfile.universal.gameId {
             // Preserve the active recognized game when intermediate spin frames omit the title banner.
             return activeGame ?? detected
         }
 
         if let current = activeGame, current.gameId != detected.gameId {
-            // Only reset if switching from one concrete game to another concrete game (except upgrading auto-* -> known profile).
+            let upgradingFromUniversal = (current.gameId == StandaloneGameProfile.universal.gameId)
             let upgradingAutoToKnown = current.gameId.hasPrefix("auto-") && !detected.gameId.hasPrefix("auto-")
-            if !upgradingAutoToKnown {
+            if !upgradingFromUniversal && !upgradingAutoToKnown {
                 reset()
             }
         }
@@ -606,8 +626,8 @@ public final class StandaloneOcrExtractor: @unchecked Sendable {
         }
 
         let frameSymbols = mergeSymbols(hud: hud, visualGrid: visualGrid)
-        let hasSlotHudCue = (hud.balance != nil || hud.betAmount != nil || lastKnownBalance != nil)
-        let isMotionActive = hud.hasSpinCue || (hasSlotHudCue && visualGrid?.hasReelMotion == true)
+        let isPromoLobby = Self.isPromoLobbyScreen(ocrLines: ocrLines, hud: hud) && lastKnownBalance == nil
+        let isMotionActive = !isPromoLobby && (hud.hasSpinCue || (visualGrid?.hasReelMotion == true))
 
         var emitted: StandaloneSpinRecord?
 
@@ -671,18 +691,29 @@ public final class StandaloneOcrExtractor: @unchecked Sendable {
 
             let curBal = hud.balance ?? lastKnownBalance ?? (pendingBalanceBefore ?? 0)
             let beforeBal = pendingBalanceBefore ?? curBal
+            let hasVisualSettled = (visualGrid != nil && visualGrid?.hasReelMotion == false && !hud.hasSpinCue)
             let hasSettledSignal = !isMotionActive && (
                 (hud.balance != nil && abs(curBal - beforeBal) > 0.0001) ||
-                (hud.winAmount != nil)
+                (hud.winAmount != nil) ||
+                hasVisualSettled
             )
 
             if hasSettledSignal || (hud.balance != nil && abs(curBal - beforeBal) > 0.0001 && !hud.hasSpinCue) {
                 state = .settling
                 settleCounter += 1
-                if settleCounter >= settleFramesRequired || (hud.balance != nil && abs(curBal - beforeBal) > 0.0001) {
+                let balanceChanged = (hud.balance != nil && abs(curBal - beforeBal) > 0.0001)
+                if settleCounter >= settleFramesRequired || balanceChanged {
                     let bet = pendingBet ?? effectiveBet
-                    let deltaWin = max(0, curBal - (beforeBal - bet))
-                    let resolvedWin = max(pendingPeakWin, hud.balance != nil ? deltaWin : pendingPeakWin)
+                    let resolvedWin: Double
+                    let resolvedBalanceAfter: Double
+                    if hud.balance != nil {
+                        let deltaWin = max(0, curBal - (beforeBal - bet))
+                        resolvedWin = max(pendingPeakWin, deltaWin)
+                        resolvedBalanceAfter = curBal
+                    } else {
+                        resolvedWin = pendingPeakWin
+                        resolvedBalanceAfter = max(0, beforeBal - bet + resolvedWin)
+                    }
                     let finalSymbols = pendingSymbols.isEmpty ? frameSymbols.counts : pendingSymbols
                     let finalColors = pendingSymbolColors.isEmpty ? frameSymbols.colors : pendingSymbolColors
                     emitted = buildSpinRecord(
@@ -690,7 +721,7 @@ public final class StandaloneOcrExtractor: @unchecked Sendable {
                         bet: bet,
                         win: resolvedWin,
                         balanceBefore: beforeBal,
-                        balanceAfter: curBal,
+                        balanceAfter: resolvedBalanceAfter,
                         scatterCount: pendingPeakScatter,
                         freeSpinCount: pendingFreeSpins,
                         buyCost: pendingBuyCost,
@@ -698,6 +729,7 @@ public final class StandaloneOcrExtractor: @unchecked Sendable {
                         colors: finalColors,
                         timestamp: timestamp
                     )
+                    lastKnownBalance = resolvedBalanceAfter
                     state = .resultReady
                     settleCounter = 0
                 }
@@ -779,13 +811,15 @@ public final class StandaloneOcrExtractor: @unchecked Sendable {
     }
 
     private static func classifyField(_ folded: String) -> HudFieldKind? {
-        if folded.contains("so du") || folded.contains("balance") || folded.contains("cash") || folded.contains("credit") {
+        if folded.contains("so du") || folded.contains("balance") || folded.contains("cash") || folded.contains("credit") ||
+           folded.range(of: #"\b(du|von)\b"#, options: .regularExpression) != nil {
             return .balance
         }
-        if folded.contains("cuoc") || folded.contains("bet") || folded.contains("stake") {
+        if folded.contains("muc cuoc") || folded.contains("tong cuoc") || folded.contains("cuoc") || folded.contains("bet") || folded.contains("stake") {
             return .bet
         }
-        if folded.contains("thang") || folded.contains("win") || folded.contains("trung") {
+        if folded.contains("tong thang") || folded.contains("thang") || folded.contains("win") || folded.contains("trung") ||
+           folded.contains("no hu") || folded.contains("jackpot") {
             return .win
         }
         if folded.contains("mua") || folded.contains("buy") {
@@ -843,7 +877,7 @@ public final class StandaloneOcrExtractor: @unchecked Sendable {
         let cleaned = raw
             .replacingOccurrences(of: "đ", with: "", options: .caseInsensitive)
             .replacingOccurrences(of: "vnd", with: "", options: .caseInsensitive)
-        let allowed = CharacterSet(charactersIn: "0123456789.,")
+        let allowed = CharacterSet(charactersIn: "0123456789.,kK")
         let tokens = cleaned
             .components(separatedBy: allowed.inverted)
             .filter { token in token.contains(where: \.isNumber) }
@@ -855,13 +889,17 @@ public final class StandaloneOcrExtractor: @unchecked Sendable {
         return nil
     }
 
-    /// Parses mixed Vietnamese/English number formatting:
-    /// "14.13" -> 14.13, "1,000" -> 1000, "1.000đ" -> 1000, "10,000.50" -> 10000.50, "1.250.000" -> 1250000.
+    /// Parses mixed Vietnamese/English number formatting and shorthand multipliers:
+    /// "14.13" -> 14.13, "1,000" -> 1000, "1.000đ" -> 1000, "10k" -> 10000, "2.5k" -> 2500.
     public static func parseFlexibleNumber(_ raw: String) -> Double? {
-        let stripped = raw
+        let trimmedLower = raw
             .trimmingCharacters(in: .whitespacesAndNewlines)
             .replacingOccurrences(of: "đ", with: "", options: .caseInsensitive)
             .replacingOccurrences(of: "vnd", with: "", options: .caseInsensitive)
+            .lowercased()
+
+        let hasKSuffix = trimmedLower.hasSuffix("k")
+        let stripped = trimmedLower
             .filter { $0.isNumber || $0 == "." || $0 == "," }
 
         guard !stripped.isEmpty, stripped.contains(where: \.isNumber) else {
@@ -898,6 +936,7 @@ public final class StandaloneOcrExtractor: @unchecked Sendable {
             }
         }
 
-        return Double(normalized)
+        guard let baseVal = Double(normalized) else { return nil }
+        return hasKSuffix ? baseVal * 1000.0 : baseVal
     }
 }

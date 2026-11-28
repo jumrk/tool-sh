@@ -241,4 +241,81 @@ describe('SlotIntelligenceService, Pre-Outcome Logging & Game Isolation', () => 
 
     svc.close();
   });
+
+  it('supports Universal Any-Slot Mode (arbitrary universal-slot / slot-domain) with zero pre-registration', () => {
+    const svc = new SlotIntelligenceService();
+
+    // Start arbitrary unlisted slot game without theoreticalRtp or hasBuyFeature
+    const started = svc.startSession({
+      sessionId: 'uni-session-1',
+      gameId: 'universal-slot',
+      gameName: 'Nổ Hũ (Tự động)',
+      bankroll: 500000,
+      baseBet: 5000
+    });
+    assert.equal(started.session.gameId, 'universal-slot');
+    assert.equal(started.session.hasBuyFeature, null);
+    assert.equal(started.analysis.simpleDecision.buyBonusDecision, 'CHƯA ĐỦ DỮ LIỆU MUA HŨ');
+    assert.equal(started.analysis.recommendation.status, 'GIỮ NGUYÊN');
+
+    // Run 25 multi-spin observations with arbitrary domain gameId as well via autoCreateSession
+    let bal = 500000;
+    for (let i = 0; i < 25; i += 1) {
+      const win = i % 4 === 0 ? 15000 : i % 7 === 0 ? 5000 : 0;
+      const before = bal;
+      bal = Math.max(0, before - 5000 + win);
+      const res = svc.ingestSpin({
+        sessionId: 'uni-session-1',
+        gameId: 'universal-slot',
+        spinIndex: i,
+        betAmount: 5000,
+        winAmount: win,
+        balanceBefore: before,
+        balanceAfter: bal,
+        scatterCount: i === 12 ? 2 : 0,
+        symbolsDetected: {
+          'IMG-Vàng': i % 2 === 0 ? 3 : 1,
+          'IMG-Đỏ': i % 3 === 0 ? 2 : 0
+        },
+        source: 'vision'
+      });
+
+      assert.ok(res.analysis.simpleDecision);
+      assert.equal(res.analysis.simpleDecision.buyBonusDecision, 'CHƯA ĐỦ DỮ LIỆU MUA HŨ');
+      assert.ok(['NÂNG TIỀN', 'GIẢM TIỀN', 'GIỮ NGUYÊN', 'DỪNG CHƠI'].includes(res.analysis.simpleDecision.betAction));
+      assert.ok(res.analysis.simpleDecision.safeBetRange.min > 0);
+      assert.ok(Array.isArray(res.analysis.perSymbolStats));
+      assert.ok(Array.isArray(res.analysis.spinHistory));
+      assert.ok(res.analysis.nextSpinForecast);
+    }
+
+    const finalAnalysis = svc.analyzeSession('uni-session-1');
+    assert.equal(finalAnalysis.rtpVolatility.totalSpins, 25);
+    assert.equal(finalAnalysis.spinHistory.length, 25);
+    assert.ok(finalAnalysis.perSymbolStatsMap['IMG-Vàng']);
+    assert.ok(finalAnalysis.perSymbolStatsMap['IMG-Đỏ']);
+    assert.ok(finalAnalysis.nextSpinForecast.estimatedWinProbPct > 0);
+    assert.ok(!Number.isNaN(finalAnalysis.recommendation.confidence));
+
+    // Also verify instant auto-create on arbitrary slot-<domain> gameId
+    const domainRes = svc.ingestSpin(
+      {
+        sessionId: 'domain-sess-1',
+        gameId: 'slot-demo.example.com',
+        gameName: 'Slot Demo',
+        spinIndex: 0,
+        betAmount: 1000,
+        winAmount: 3000,
+        balanceBefore: 100000,
+        balanceAfter: 102000,
+        symbolsDetected: { 'IMG-Ngọc': 2 }
+      },
+      { autoCreateSession: true }
+    );
+    assert.equal(domainRes.session.gameId, 'slot-demo.example.com');
+    assert.equal(domainRes.analysis.simpleDecision.buyBonusDecision, 'CHƯA ĐỦ DỮ LIỆU MUA HŨ');
+    assert.equal(domainRes.analysis.spinHistory[0].outcomeLabel, 'ĂN');
+
+    svc.close();
+  });
 });

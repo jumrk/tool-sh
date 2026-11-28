@@ -257,6 +257,7 @@ export class SlotIntelligenceService {
     const buyFeature = analyzeBuyFeature(spins, {
       configuredBuyPrice: session.buyFeaturePrice,
       hasBuyFeature,
+      evaluatingBuyFeature: Boolean(options.evaluatingBuyFeature),
       remainingBankroll: session.currentBankroll,
       minSamples: this.minBuySamples
     });

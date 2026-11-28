@@ -41,6 +41,8 @@ jobs:
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
             clean build
+          test -d build/Build/Products/Release-iphoneos/SlotIntel.app/LaunchScreen.storyboardc
+          test -f build/Build/Products/Release-iphoneos/SlotIntel.app/Assets.car
 
       - name: Package Sideloadly and ReplayKit unsigned IPAs
         working-directory: clients/ios

@@ -105,17 +105,31 @@ describe('GameDetector, SymbolRecognizer, and OcrEngine', () => {
       assert.equal(res.gameId, tc.gameId);
     }
 
-    // Auto-derive auto-<slug> from unrecognized slot title while ignoring generic browser/HUD strings
-    const genericOnly = detector.detect(dummyOcrFrame, {
-      sessionId: 'sess-generic',
-      windowTitle: 'SHBET - Navigation - Google Chrome',
+    // Promo/lobby-only banners without slot HUD cues or reel grid must stay unknown
+    const promoOnly = detector.detect(dummyOcrFrame, {
+      sessionId: 'sess-promo',
+      windowTitle: 'SHBET - Khuyến Mãi - Google Chrome',
       ocrLines: [
-        { text: 'Số dư: 1,000.00', x: 800, y: 650 },
-        { text: 'Balance', x: 800, y: 630 },
+        { text: 'Tân Thủ Khởi Động', x: 300, y: 80 },
+        { text: 'Lì Xì 1000 Tỷ', x: 340, y: 140 },
       ],
     });
-    assert.equal(genericOnly.recognized, false);
-    assert.equal(genericOnly.gameId, 'unknown');
+    assert.equal(promoOnly.recognized, false);
+    assert.equal(promoOnly.gameId, 'unknown');
+
+    // Unlisted arbitrary slot game with HUD cues (balance/bet) activates universal-slot immediately (>=0.70)
+    const universalHudOnly = detector.detect(dummyOcrFrame, {
+      sessionId: 'sess-universal',
+      windowTitle: 'SHBET - Navigation - Google Chrome',
+      ocrLines: [
+        { text: 'Dư: 500k', x: 800, y: 650 },
+        { text: 'Mức cược: 10k', x: 140, y: 650 },
+      ],
+    });
+    assert.equal(universalHudOnly.recognized, true);
+    assert.equal(universalHudOnly.gameId, 'universal-slot');
+    assert.equal(universalHudOnly.hasBuyFeature, null);
+    assert.ok(universalHudOnly.confidence >= 0.70, `Expected >= 0.70, got ${universalHudOnly.confidence}`);
 
     const newGame = detector.detect(dummyOcrFrame, {
       sessionId: 'sess-new-game',
@@ -130,7 +144,7 @@ describe('GameDetector, SymbolRecognizer, and OcrEngine', () => {
     assert.equal(newGame.autoDiscovered, true);
     assert.equal(newGame.gameId, 'auto-lucky-neko-deluxe');
     assert.equal(newGame.gameName, 'Lucky Neko Deluxe');
-    assert.ok(newGame.confidence >= 0.58 && newGame.confidence < 0.75);
+    assert.ok(newGame.confidence >= 0.70 && newGame.confidence <= 0.85);
 
     // Preserve active recognized game when subsequent spin frame omits the title banner
     const spinNoTitle = detector.detect(dummyOcrFrame, {
@@ -292,5 +306,18 @@ describe('GameDetector, SymbolRecognizer, and OcrEngine', () => {
     assert.equal(enRes.values.winAmount, 250.5);
     assert.equal(enRes.values.scatterCount, 3);
     assert.ok(enRes.meanOcrConfidence >= 0.8);
+
+    // 3. Expanded Vietnamese shorthand labels (`Dư`, `Vốn`, `Mức cược`, `Tổng thắng`, `Nổ hũ`, `10k`)
+    const shortLines = [
+      { text: 'Dư: 500k', x: 820, y: 650, width: 120, height: 20 },
+      { text: 'Mức cược: 10k', x: 140, y: 650, width: 130, height: 20 },
+      { text: 'Tổng thắng: 25.5k', x: 480, y: 650, width: 150, height: 20 },
+      { text: 'Nổ hũ: 1.5m', x: 520, y: 40, width: 130, height: 20 },
+    ];
+    const shortRes = ocr.extractFieldsFromOcrLines(shortLines, 1280, 720);
+    assert.equal(shortRes.values.balance, 500000);
+    assert.equal(shortRes.values.betAmount, 10000);
+    assert.equal(shortRes.values.winAmount, 25500);
+    assert.equal(shortRes.values.jackpotAmount, 1500000);
   });
 });

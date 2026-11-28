@@ -144,7 +144,13 @@ export function analyzeBuyFeature(spins, options = {}) {
   }
 
   let buyBonusDecision = 'CHƯA ĐỦ DỮ LIỆU MUA HŨ';
-  if ((buyPrice > 0 && (!affordable || exceedsBankrollLimit)) || (sufficientSample && (negativeObservedRoi || fullLossCI.point >= 0.25))) {
+  const bankrollRiskTriggered = buyPrice > 0 && (!affordable || exceedsBankrollLimit);
+  const perfRiskTriggered = sufficientSample && (negativeObservedRoi || fullLossCI.point >= 0.25);
+
+  if (
+    (purchaseCount > 0 && (bankrollRiskTriggered || perfRiskTriggered)) ||
+    ((hasBuyFeature === true || options.evaluatingBuyFeature) && bankrollRiskTriggered)
+  ) {
     buyBonusDecision = 'KHÔNG NÊN MUA HŨ';
   } else if (sufficientSample && !shouldAvoidBuy) {
     buyBonusDecision = 'CÓ THỂ CÂN NHẮC MUA HŨ';

@@ -289,6 +289,8 @@ final class SlotIntelIOSTests: XCTestCase {
         XCTAssertEqual(StandaloneOcrExtractor.parseFlexibleNumber("1,000") ?? 0, 1000.0, accuracy: 0.001)
         XCTAssertEqual(StandaloneOcrExtractor.parseFlexibleNumber("1.000đ") ?? 0, 1000.0, accuracy: 0.001)
         XCTAssertEqual(StandaloneOcrExtractor.parseFlexibleNumber("10,000.50") ?? 0, 10000.50, accuracy: 0.001)
+        XCTAssertEqual(StandaloneOcrExtractor.parseFlexibleNumber("10k") ?? 0, 10000.0, accuracy: 0.001)
+        XCTAssertEqual(StandaloneOcrExtractor.parseFlexibleNumber("2.5K") ?? 0, 2500.0, accuracy: 0.001)
 
         // Auto-discover unlisted slot title from top header OCR lines (y < 25%) while ignoring browser/time/HUD strings
         let customDetected = StandaloneOcrExtractor.detectGame(
@@ -377,13 +379,79 @@ final class SlotIntelIOSTests: XCTestCase {
         let res2 = extractor.process(ocrLines: promoLines1, imageWidth: 500, imageHeight: 600)
         #endif
 
-        XCTAssertEqual(res1.game.gameId, "unknown-slot")
+        XCTAssertEqual(res1.game.gameId, "universal-slot")
+        XCTAssertEqual(res1.game.gameName, "Nổ Hũ (Tự động)")
         XCTAssertEqual(res1.state, .idle)
         XCTAssertNil(res1.emittedSpin)
-        XCTAssertEqual(res2.game.gameId, "unknown-slot")
+        XCTAssertEqual(res2.game.gameId, "universal-slot")
         XCTAssertEqual(res2.state, .idle)
         XCTAssertNil(res2.emittedSpin)
     }
+
+    #if canImport(CoreGraphics)
+    func testUniversalAnySlot10SpinEndToEndWithVisualMotionFallback() throws {
+        let extractor = StandaloneOcrExtractor(settleFramesRequired: 2)
+        let engine = StandaloneAnalysisEngine()
+
+        let imgBase = makeSyntheticReelImage(width: 500, height: 600, shiftColors: false)
+        let imgSpin = makeSyntheticReelImage(width: 500, height: 600, shiftColors: true)
+
+        // Baseline still frame on an unlisted generic slot (no game title at all, only short HUD cues)
+        _ = extractor.process(
+            ocrLines: [
+                OcrLinePayload(text: "Dư: 100k", x: 30, y: 1800, width: 200, height: 40),
+                OcrLinePayload(text: "Mức cược: 2k", x: 260, y: 1800, width: 200, height: 40)
+            ],
+            cgImage: imgBase
+        )
+
+        var emittedCount = 0
+        var lastSnapshot: AnalysisSnapshot?
+        var balance = 100000.0
+
+        for spinIdx in 1...10 {
+            let isWin = (spinIdx % 3 == 0)
+            let winAmount = isWin ? 6000.0 : 0.0
+            let nextBalance = balance - 2000.0 + winAmount
+
+            // 1) Visual reel motion triggers SPINNING even without explicit "Spinning" OCR text
+            let spinning = extractor.process(
+                ocrLines: [
+                    OcrLinePayload(text: "Mức cược: 2k", x: 260, y: 1800, width: 200, height: 40)
+                ],
+                cgImage: imgSpin,
+                timestamp: Double(1000 + spinIdx * 10)
+            )
+            XCTAssertEqual(spinning.state, .spinning)
+
+            // 2) Settle frames emit SpinObservation once reels stop moving
+            let settleLines = [
+                OcrLinePayload(text: "Dư: \(Int(nextBalance))", x: 30, y: 1800, width: 220, height: 40),
+                OcrLinePayload(text: "Mức cược: 2k", x: 260, y: 1800, width: 200, height: 40),
+                OcrLinePayload(text: isWin ? "Tổng thắng: 6.000đ" : "Nổ hũ 0", x: 500, y: 1800, width: 220, height: 40)
+            ]
+            let settle1 = extractor.process(ocrLines: settleLines, cgImage: imgBase, timestamp: Double(1001 + spinIdx * 10))
+            let settle2 = extractor.process(ocrLines: settleLines, cgImage: imgBase, timestamp: Double(1002 + spinIdx * 10))
+
+            for candidate in [settle1, settle2] {
+                if let record = candidate.emittedSpin {
+                    emittedCount += 1
+                    XCTAssertEqual(record.gameId, "universal-slot")
+                    XCTAssertGreaterThan(record.symbolsDetected["IMG-Vàng"] ?? 0, 0)
+                    lastSnapshot = engine.ingestSpin(record)
+                }
+            }
+            balance = nextBalance
+        }
+
+        XCTAssertEqual(emittedCount, 10)
+        XCTAssertEqual(lastSnapshot?.session?.resolvedSpinCount, 10)
+        XCTAssertEqual(lastSnapshot?.resolvedSimpleDecision?.buyBonusDecision, "CHƯA ĐỦ DỮ LIỆU MUA HŨ")
+        XCTAssertGreaterThan(lastSnapshot?.perSymbolStats?.count ?? 0, 0)
+        XCTAssertEqual(lastSnapshot?.spinHistory?.count, 10)
+        XCTAssertNotNil(lastSnapshot?.nextSpinForecast?.estimatedWinProbPct)
+    }
+    #endif
 
     func testStandaloneAnalysisEngineComputesPerSymbolStatsSpinHistoryAndNextSpinForecast() throws {
         let engine = StandaloneAnalysisEngine()

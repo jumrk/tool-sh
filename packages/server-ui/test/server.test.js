@@ -77,8 +77,17 @@ describe('@slot-intel/server-ui HTTP + SSE + Vision Integration', () => {
     assert.match(html, /rel="icon"[^>]*href="\/logo\.png"/);
     assert.match(html, /rel="apple-touch-icon"[^>]*href="\/logo\.png"/);
     assert.match(html, /<img[^>]*src="\/logo\.png"/);
+    assert.match(html, /href="\/sample-slot\.html"/);
     assert.match(html, /manifest\.webmanifest/);
     assert.match(html, /lanUrlText/);
+
+    const sampleRes = await fetch(`${srv.url}/sample-slot.html`);
+    assert.equal(sampleRes.status, 200);
+    assert.match(sampleRes.headers.get('content-type'), /text\/html/);
+    const sampleHtml = await sampleRes.text();
+    assert.match(sampleHtml, /NỔ HŨ MẪU/);
+    assert.match(sampleHtml, /Quay \(Spin\)/);
+    assert.match(sampleHtml, /Số dư/);
 
     const logoRes = await fetch(`${srv.url}/logo.png`);
     assert.equal(logoRes.status, 200);
@@ -719,5 +728,74 @@ describe('@slot-intel/server-ui HTTP + SSE + Vision Integration', () => {
     assert.equal(r2.data.observation.balanceAfter, 103500);
     assert.ok(r2.data.analysis?.simpleDecision);
     assert.equal(r2.data.analysis.simpleDecision.buyBonusDecision, 'GAME KHÔNG CÓ MUA HŨ');
+  });
+
+  it('supports universal-slot arbitrary game frames and spin flow without pre-registration', async () => {
+    const srv = await bootTestServer();
+
+    // Unlisted arbitrary slot game OCR sequence (with no specific game profile selected)
+    const f1 = await fetchJson(`${srv.url}/api/vision/frame`, {
+      method: 'POST',
+      body: JSON.stringify({
+        sessionId: 'sess-universal-1',
+        platform: 'windows',
+        format: 'ocr',
+        width: 1280,
+        height: 720,
+        windowTitle: 'Google Chrome',
+        ocrLines: [
+          { text: 'Số dư 50k', x: 920, y: 650, width: 220, height: 34 },
+          { text: 'Cược 1k', x: 140, y: 650, width: 180, height: 34 },
+          { text: 'Thắng 0', x: 520, y: 650, width: 160, height: 34 },
+        ],
+        timestamp: '2026-11-28T06:40:00.000Z',
+      }),
+    });
+    assert.equal(f1.status, 200);
+    assert.equal(f1.data.ok, true);
+    assert.equal(f1.data.game.recognized, true);
+    assert.equal(f1.data.game.gameId, 'universal-slot');
+
+    const f2 = await fetchJson(`${srv.url}/api/vision/frame`, {
+      method: 'POST',
+      body: JSON.stringify({
+        sessionId: 'sess-universal-1',
+        platform: 'windows',
+        format: 'ocr',
+        width: 1280,
+        height: 720,
+        windowTitle: 'Google Chrome',
+        ocrLines: [
+          { text: 'Số dư 52.5k', x: 920, y: 650, width: 220, height: 34 },
+          { text: 'Cược 1k', x: 140, y: 650, width: 180, height: 34 },
+          { text: 'Thắng 3.5k', x: 520, y: 650, width: 180, height: 34 },
+        ],
+        timestamp: '2026-11-28T06:40:01.000Z',
+      }),
+    });
+    assert.equal(f2.status, 200);
+    assert.ok(f2.data.observation, 'Expected SpinObservation for unlisted universal-slot game');
+    assert.equal(f2.data.observation.gameId, 'universal-slot');
+    assert.equal(f2.data.observation.betAmount, 1000);
+    assert.equal(f2.data.observation.winAmount, 3500);
+    assert.ok(f2.data.analysis?.simpleDecision);
+    assert.equal(f2.data.analysis.simpleDecision.buyBonusDecision, 'CHƯA ĐỦ DỮ LIỆU MUA HŨ');
+    assert.ok(Array.isArray(f2.data.analysis.spinHistory) && f2.data.analysis.spinHistory.length === 1);
+    assert.equal(f2.data.analysis.spinHistory[0].outcomeLabel, 'ĂN');
+    assert.ok(f2.data.analysis.nextSpinForecast);
+
+    // Also verify direct universal-slot session + spin API with unknown hasBuyFeature
+    const sessRes = await fetchJson(`${srv.url}/api/sessions`, {
+      method: 'POST',
+      body: JSON.stringify({
+        sessionId: 'sess-universal-direct',
+        gameId: 'universal-slot',
+        gameName: 'Nổ Hũ (Tự động)',
+        bankroll: 100000,
+        baseBet: 1000,
+      }),
+    });
+    assert.equal(sessRes.status, 201);
+    assert.equal(sessRes.data.analysis.simpleDecision.buyBonusDecision, 'CHƯA ĐỦ DỮ LIỆU MUA HŨ');
   });
 });

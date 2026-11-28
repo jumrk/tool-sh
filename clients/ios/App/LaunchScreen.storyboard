@@ -27,8 +27,8 @@
                         <viewLayoutGuide key="safeArea" id="6Tk-OE-BBY"/>
                         <color key="backgroundColor" red="0.03529411765" green="0.05490196078" blue="0.10196078431" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
                         <constraints>
-                            <constraint firstItem="SiL-00-1A2" firstAttribute="centerX" secondItem="6Tk-OE-BBY" secondAttribute="centerX" id="cx-00-001"/>
-                            <constraint firstItem="SiL-00-1A2" firstAttribute="centerY" secondItem="6Tk-OE-BBY" secondAttribute="centerY" id="cy-00-002"/>
+                            <constraint firstItem="SiL-00-1A2" firstAttribute="centerX" secondItem="Ze5-6b-2t3" secondAttribute="centerX" id="cx-00-001"/>
+                            <constraint firstItem="SiL-00-1A2" firstAttribute="centerY" secondItem="Ze5-6b-2t3" secondAttribute="centerY" id="cy-00-002"/>
                         </constraints>
                     </view>
                 </viewController>
