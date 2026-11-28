@@ -40,16 +40,19 @@ struct RootContentView: View {
     var body: some View {
         TabView {
             WebGameObserverView(sharedState: sharedState)
+                .toolbar(sharedState.isFullGameMode ? .hidden : .visible, for: .tabBar)
                 .tabItem {
                     Label("Web Game + AI", systemImage: "safari")
                 }
 
             analysisTab
+                .toolbar(.visible, for: .tabBar)
                 .tabItem {
                     Label("Phân tích AI", systemImage: "chart.bar.xaxis")
                 }
 
             settingsTab
+                .toolbar(.visible, for: .tabBar)
                 .tabItem {
                     Label("Cài đặt", systemImage: "gearshape")
                 }

@@ -15,6 +15,7 @@ final class SharedObserverState: ObservableObject {
     @Published var isConnected: Bool = false
     @Published var broadcastStatus: String = AppGroupStore.loadBroadcastStatus()
     @Published var snapshot: AnalysisSnapshot = AppGroupStore.loadLatestSnapshot() ?? AnalysisSnapshot()
+    @Published var isFullGameMode: Bool = false
 
     let extractor = StandaloneOcrExtractor(settleFramesRequired: 2)
     var engine = StandaloneAnalysisEngine(initialStates: AppGroupStore.loadStandaloneStates())
@@ -35,12 +36,13 @@ final class SharedObserverState: ObservableObject {
     }
 }
 
-/// Strictly read-only WKWebView observer: captures periodic UI snapshots of the game viewport,
-/// runs VisionOcrAnalyzer + OnDeviceSymbolVisionAnalyzer + StandaloneOcrExtractor + StandaloneAnalysisEngine
-/// directly inside the main app (works with Sideloadly even without ReplayKit .appex!).
-/// NEVER injects JavaScript and NEVER automates clicks or bets.
+/// Strictly read-only WKWebView observer:
+/// - Conforms to WKNavigationDelegate + WKUIDelegate so `target="_blank"`, `window.open(...)`,
+///   and JS alert/confirm dialogs work reliably in slot lobbies like 1shh2.org.
+/// - Forces mobile viewport (`preferredContentMode = .mobile`) and captures periodic snapshots
+///   without injecting JavaScript or automating any clicks/bets.
 @MainActor
-final class WebGameObserverModel: NSObject, ObservableObject, WKNavigationDelegate {
+final class WebGameObserverModel: NSObject, ObservableObject, WKNavigationDelegate, WKUIDelegate {
     @Published var urlInput: String = "https://1shh2.org/"
     @Published var currentUrl: String = "https://1shh2.org/"
     @Published var pageTitle: String = ""
@@ -51,15 +53,28 @@ final class WebGameObserverModel: NSObject, ObservableObject, WKNavigationDelega
     @Published var liveStatusText: String = "Sẵn sàng quan sát Web Game"
     @Published var showDetailSheet: Bool = false
 
+    // JavaScript alert/confirm bridge state so site prompts never stall taps
+    @Published var jsAlertMessage: String?
+    @Published var jsConfirmMessage: String?
+    private var jsAlertCompletion: (() -> Void)?
+    private var jsConfirmCompletion: ((Bool) -> Void)?
+
     fileprivate weak var webView: WKWebView?
+    private var hasLoadedInitialUrl = false
     private let analyzer = VisionOcrAnalyzer(maxDimension: 960)
     private var isCapturingFrame = false
     private var remoteSessionId: String? = AppGroupStore.loadSessionId()
 
     func attach(webView: WKWebView) {
+        let isSameInstance = (self.webView === webView)
         self.webView = webView
         webView.navigationDelegate = self
-        loadUrl(urlInput)
+        webView.uiDelegate = self
+        webView.scrollView.contentInsetAdjustmentBehavior = .automatic
+        if !isSameInstance && !hasLoadedInitialUrl {
+            hasLoadedInitialUrl = true
+            loadUrl(urlInput)
+        }
     }
 
     func loadUrl(_ raw: String) {
@@ -80,6 +95,22 @@ final class WebGameObserverModel: NSObject, ObservableObject, WKNavigationDelega
     func goForward() { webView?.goForward() }
     func reload() { webView?.reload() }
 
+    func dismissJsAlert() {
+        let completion = jsAlertCompletion
+        jsAlertCompletion = nil
+        jsAlertMessage = nil
+        completion?()
+    }
+
+    func resolveJsConfirm(_ accepted: Bool) {
+        let completion = jsConfirmCompletion
+        jsConfirmCompletion = nil
+        jsConfirmMessage = nil
+        completion?(accepted)
+    }
+
+    // MARK: - WKNavigationDelegate
+
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
         syncNavigationState(webView, loading: true)
     }
@@ -91,6 +122,47 @@ final class WebGameObserverModel: NSObject, ObservableObject, WKNavigationDelega
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
         syncNavigationState(webView, loading: false)
         liveStatusText = "Lỗi tải trang: \(error.localizedDescription)"
+    }
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        syncNavigationState(webView, loading: false)
+        liveStatusText = "Không mở được trang: \(error.localizedDescription)"
+    }
+
+    // MARK: - WKUIDelegate (handles target="_blank" / window.open game launches & JS dialogs)
+
+    func webView(
+        _ webView: WKWebView,
+        createWebViewWith configuration: WKWebViewConfiguration,
+        for navigationAction: WKNavigationAction,
+        windowFeatures: WKWindowFeatures
+    ) -> WKWebView? {
+        if navigationAction.targetFrame == nil || navigationAction.targetFrame?.isMainFrame == false {
+            webView.load(navigationAction.request)
+        }
+        return nil
+    }
+
+    func webView(
+        _ webView: WKWebView,
+        runJavaScriptAlertPanelWithMessage message: String,
+        initiatedByFrame frame: WKFrameInfo,
+        completionHandler: @escaping () -> Void
+    ) {
+        jsAlertCompletion?()
+        jsAlertCompletion = completionHandler
+        jsAlertMessage = message
+    }
+
+    func webView(
+        _ webView: WKWebView,
+        runJavaScriptConfirmPanelWithMessage message: String,
+        initiatedByFrame frame: WKFrameInfo,
+        completionHandler: @escaping (Bool) -> Void
+    ) {
+        jsConfirmCompletion?(false)
+        jsConfirmCompletion = completionHandler
+        jsConfirmMessage = message
     }
 
     private func syncNavigationState(_ webView: WKWebView, loading: Bool) {
@@ -174,7 +246,6 @@ final class WebGameObserverModel: NSObject, ObservableObject, WKNavigationDelega
                         return
                     }
 
-                    // Standalone Offline Mode (100% on-device)
                     await MainActor.run {
                         let extracted = sharedState.extractor.process(
                             ocrLines: summary.ocrLines,
@@ -214,32 +285,71 @@ private struct WebViewContainer: UIViewRepresentable {
 
     func makeUIView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
+        config.preferences.javaScriptCanOpenWindowsAutomatically = true
         config.allowsInlineMediaPlayback = true
+        config.mediaTypesRequiringUserActionForPlayback = []
+        config.defaultWebpagePreferences.preferredContentMode = .mobile
+
         let webView = WKWebView(frame: .zero, configuration: config)
         webView.allowsBackForwardNavigationGestures = true
+        webView.scrollView.contentInsetAdjustmentBehavior = .automatic
         model.attach(webView: webView)
         return webView
     }
 
-    func updateUIView(_ uiView: WKWebView, context: Context) {}
+    func updateUIView(_ uiView: WKWebView, context: Context) {
+        // Keep delegates wired without reloading when parent SwiftUI state toggles full-game mode.
+        uiView.navigationDelegate = model
+        uiView.uiDelegate = model
+    }
 }
 
 struct WebGameObserverView: View {
     @ObservedObject var sharedState: SharedObserverState
     @StateObject private var webModel = WebGameObserverModel()
 
+    @State private var pillOffset: CGSize = CGSize(width: 12, height: 12)
+    @GestureState private var dragTranslation: CGSize = .zero
+
     private let captureTimer = Timer.publish(every: 0.9, on: .main, in: .common).autoconnect()
 
     var body: some View {
-        VStack(spacing: 0) {
-            urlBar
-            liveAiHudStrip
-            WebViewContainer(model: webModel)
-                .ignoresSafeArea(.keyboard, edges: .bottom)
+        ZStack(alignment: .topLeading) {
+            VStack(spacing: 0) {
+                if !sharedState.isFullGameMode {
+                    urlBar
+                    liveAiHudStrip
+                }
+                WebViewContainer(model: webModel)
+                    .id("persistent-slot-webview")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .ignoresSafeArea(.keyboard, edges: .bottom)
+            }
+
+            if sharedState.isFullGameMode {
+                floatingMiniAiPill
+            }
         }
         .background(Color(red: 0.04, green: 0.06, blue: 0.10))
         .onReceive(captureTimer) { _ in
             webModel.captureAndAnalyzeTick(sharedState: sharedState)
+        }
+        .alert("Thông báo từ trang game", isPresented: Binding(
+            get: { webModel.jsAlertMessage != nil },
+            set: { if !$0 { webModel.dismissJsAlert() } }
+        )) {
+            Button("OK") { webModel.dismissJsAlert() }
+        } message: {
+            Text(webModel.jsAlertMessage ?? "")
+        }
+        .alert("Xác nhận từ trang game", isPresented: Binding(
+            get: { webModel.jsConfirmMessage != nil },
+            set: { if !$0 { webModel.resolveJsConfirm(false) } }
+        )) {
+            Button("Đồng ý") { webModel.resolveJsConfirm(true) }
+            Button("Hủy", role: .cancel) { webModel.resolveJsConfirm(false) }
+        } message: {
+            Text(webModel.jsConfirmMessage ?? "")
         }
         .sheet(isPresented: $webModel.showDetailSheet) {
             NavigationView {
@@ -312,32 +422,45 @@ struct WebGameObserverView: View {
         let gameName = snap.session?.gameName ?? (webModel.pageTitle.isEmpty ? "Chưa nhận diện" : webModel.pageTitle)
 
         return VStack(alignment: .leading, spacing: 5) {
-            HStack(spacing: 8) {
+            HStack(spacing: 6) {
                 Text(gameName)
                     .font(.caption.weight(.bold))
                     .foregroundColor(.white)
                     .lineLimit(1)
+                    .minimumScaleFactor(0.8)
                 Text("• \(spins)v")
                     .font(.caption2.weight(.semibold))
                     .foregroundColor(.cyan)
+                    .lineLimit(1)
                 Text("• Dư: \(StateFormatter.formatCurrency(snap.session?.currentBankroll))")
                     .font(.caption2.weight(.semibold))
                     .foregroundColor(.mint)
-                Text("• Cược: \(StateFormatter.formatCurrency(snap.session?.currentBet ?? rec?.currentBet))")
-                    .font(.caption2)
-                    .foregroundColor(.white.opacity(0.8))
-                Spacer()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                Spacer(minLength: 4)
                 Button(action: { webModel.isObserving.toggle() }) {
                     Image(systemName: webModel.isObserving ? "eye.fill" : "eye.slash")
                         .foregroundColor(webModel.isObserving ? .green : .orange)
                 }
+                Button("⤡ Thu nhỏ (Full Game)") {
+                    withAnimation(.easeInOut(duration: 0.2)) {
+                        sharedState.isFullGameMode = true
+                    }
+                }
+                .font(.caption2.weight(.bold))
+                .padding(.horizontal, 7)
+                .padding(.vertical, 4)
+                .background(Color.white.opacity(0.14))
+                .foregroundColor(.white)
+                .cornerRadius(6)
+
                 Button("Chi tiết") {
                     webModel.showDetailSheet = true
                 }
                 .font(.caption2.weight(.bold))
-                .padding(.horizontal, 8)
+                .padding(.horizontal, 7)
                 .padding(.vertical, 4)
-                .background(Color.blue.opacity(0.7))
+                .background(Color.blue.opacity(0.75))
                 .foregroundColor(.white)
                 .cornerRadius(6)
             }
@@ -346,6 +469,8 @@ struct WebGameObserverView: View {
                 Text(action)
                     .font(.caption.weight(.bold))
                     .foregroundColor(.white)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 4)
                     .background(actionBadgeColor(action))
@@ -354,6 +479,8 @@ struct WebGameObserverView: View {
                 Text("Quay: \(StateFormatter.formatCurrency(betAmount))")
                     .font(.caption.weight(.bold))
                     .foregroundColor(.green)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
                     .padding(.horizontal, 7)
                     .padding(.vertical, 4)
                     .background(Color.white.opacity(0.08))
@@ -363,6 +490,7 @@ struct WebGameObserverView: View {
                     .font(.caption2.weight(.bold))
                     .foregroundColor(buyDecision == "KHÔNG NÊN MUA HŨ" ? .red : .purple)
                     .lineLimit(1)
+                    .minimumScaleFactor(0.75)
                     .padding(.horizontal, 7)
                     .padding(.vertical, 4)
                     .background(Color.white.opacity(0.08))
@@ -382,6 +510,88 @@ struct WebGameObserverView: View {
                 .frame(height: 1)
                 .foregroundColor(Color.white.opacity(0.12)),
             alignment: .bottom
+        )
+    }
+
+    private var floatingMiniAiPill: some View {
+        let snap = sharedState.snapshot
+        let simple = snap.resolvedSimpleDecision
+        let rec = snap.recommendation
+        let action = simple?.betAction ?? (rec?.parsedStatus.rawValue ?? RecommendationStatus.keep.rawValue)
+        let betAmount = simple?.recommendedBetAmount ?? rec?.suggestedBet ?? rec?.currentBet
+        let buyDecision = simple?.buyBonusDecision ?? "CHƯA ĐỦ DỮ LIỆU MUA HŨ"
+
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
+                Image(systemName: "line.3.horizontal")
+                    .font(.caption2)
+                    .foregroundColor(.white.opacity(0.6))
+
+                Text(action)
+                    .font(.caption2.weight(.bold))
+                    .foregroundColor(.white)
+                    .lineLimit(1)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 3)
+                    .background(actionBadgeColor(action))
+                    .cornerRadius(5)
+
+                Text("Quay \(StateFormatter.formatCurrency(betAmount))")
+                    .font(.caption2.weight(.bold))
+                    .foregroundColor(.green)
+                    .lineLimit(1)
+
+                Button("⤢ Phóng lớn") {
+                    withAnimation(.easeInOut(duration: 0.2)) {
+                        sharedState.isFullGameMode = false
+                    }
+                }
+                .font(.caption2.weight(.bold))
+                .padding(.horizontal, 6)
+                .padding(.vertical, 3)
+                .background(Color.white.opacity(0.16))
+                .foregroundColor(.white)
+                .cornerRadius(5)
+
+                Button("Chi tiết") {
+                    webModel.showDetailSheet = true
+                }
+                .font(.caption2.weight(.bold))
+                .padding(.horizontal, 6)
+                .padding(.vertical, 3)
+                .background(Color.blue.opacity(0.8))
+                .foregroundColor(.white)
+                .cornerRadius(5)
+            }
+
+            Text("Hũ: \(buyDecision)")
+                .font(.caption2.weight(.semibold))
+                .foregroundColor(buyDecision == "KHÔNG NÊN MUA HŨ" ? .red : .cyan)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .background(Color(red: 0.06, green: 0.09, blue: 0.14).opacity(0.92))
+        .cornerRadius(12)
+        .overlay(
+            RoundedRectangle(cornerRadius: 12)
+                .stroke(Color.white.opacity(0.22), lineWidth: 1)
+        )
+        .shadow(color: .black.opacity(0.45), radius: 6, x: 0, y: 3)
+        .offset(
+            x: max(4, pillOffset.width + dragTranslation.width),
+            y: max(4, pillOffset.height + dragTranslation.height)
+        )
+        .gesture(
+            DragGesture(minimumDistance: 6)
+                .updating($dragTranslation) { value, state, _ in
+                    state = value.translation
+                }
+                .onEnded { value in
+                    pillOffset.width = max(4, pillOffset.width + value.translation.width)
+                    pillOffset.height = max(4, pillOffset.height + value.translation.height)
+                }
         )
     }
 

@@ -2,8 +2,7 @@
 import SwiftUI
 
 /// SwiftUI live observation dashboard for iPhone & Companion view.
-/// Surfaces Game + Balance + Bet header, 3-Card Quick Decision Hero,
-/// Next-Spin Empirical Forecast, Per-Symbol Visual Win Rates, and Per-Spin Outcome History.
+/// Responsive down to 375pt iPhone portrait widths and landscape orientation.
 public struct DashboardOverlayView: View {
     public let snapshot: AnalysisSnapshot
     public let isStreaming: Bool
@@ -14,7 +13,7 @@ public struct DashboardOverlayView: View {
     }
 
     public var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 12) {
             headerRow
             quickDecisionHero
             nextSpinForecastCard
@@ -24,7 +23,7 @@ public struct DashboardOverlayView: View {
             rtpAndRiskSection
             disclaimerBanner
         }
-        .padding(16)
+        .padding(14)
         .background(Color(red: 0.07, green: 0.09, blue: 0.14))
         .cornerRadius(16)
         .overlay(
@@ -35,34 +34,43 @@ public struct DashboardOverlayView: View {
 
     private var headerRow: some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack {
+            HStack(spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("SLOT INTEL • iPHONE OBSERVER (READ-ONLY)")
                         .font(.caption2.weight(.bold))
                         .foregroundColor(.gray)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
                     Text(snapshot.session?.gameName ?? "Chưa nhận diện trò chơi")
                         .font(.headline)
                         .foregroundColor(.white)
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.85)
                 }
-                Spacer()
-                HStack(spacing: 6) {
+                Spacer(minLength: 6)
+                HStack(spacing: 5) {
                     Circle()
                         .fill(isStreaming ? Color.green : Color.orange)
                         .frame(width: 8, height: 8)
                     Text("\(snapshot.session?.resolvedSpinCount ?? 0) vòng")
                         .font(.caption.weight(.semibold))
                         .foregroundColor(.white.opacity(0.85))
+                        .lineLimit(1)
                 }
             }
 
-            HStack(spacing: 12) {
+            HStack(spacing: 10) {
                 Text("Số dư: \(StateFormatter.formatCurrency(snapshot.session?.currentBankroll))")
                     .font(.caption.weight(.semibold))
                     .foregroundColor(.mint)
-                Spacer()
-                Text("Cược hiện tại: \(StateFormatter.formatCurrency(snapshot.session?.currentBet ?? snapshot.recommendation?.currentBet))")
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                Spacer(minLength: 6)
+                Text("Cược: \(StateFormatter.formatCurrency(snapshot.session?.currentBet ?? snapshot.recommendation?.currentBet))")
                     .font(.caption.weight(.semibold))
                     .foregroundColor(.white.opacity(0.85))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
             }
         }
     }
@@ -89,6 +97,8 @@ public struct DashboardOverlayView: View {
                 Text(betAction)
                     .font(.title3.weight(.bold))
                     .foregroundColor(.white)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
                     .frame(maxWidth: .infinity, alignment: .center)
                     .padding(.vertical, 8)
                     .background(colorForAction(betAction, fallbackStatus: rec?.parsedStatus ?? .keep))
@@ -96,18 +106,23 @@ public struct DashboardOverlayView: View {
                 Text(reasonText)
                     .font(.caption)
                     .foregroundColor(.white.opacity(0.85))
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
-            HStack {
+            HStack(spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("2. Quay bao nhiêu / vòng?")
                         .font(.caption2)
                         .foregroundColor(.white.opacity(0.75))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
                     Text("\(StateFormatter.formatCurrency(recAmount))")
                         .font(.title3.weight(.bold))
                         .foregroundColor(.green)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
                 }
-                Spacer()
+                Spacer(minLength: 6)
                 VStack(alignment: .trailing, spacing: 2) {
                     Text("Vùng an toàn")
                         .font(.caption2)
@@ -115,25 +130,31 @@ public struct DashboardOverlayView: View {
                     Text("\(StateFormatter.formatCurrency(minSafe)) – \(StateFormatter.formatCurrency(maxSafe))")
                         .font(.caption.weight(.semibold))
                         .foregroundColor(.white)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
                 }
             }
             .padding(10)
             .background(Color.white.opacity(0.06))
             .cornerRadius(10)
 
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 3) {
                 Text("3. Mua hay Không mua Hũ?")
                     .font(.caption2)
                     .foregroundColor(.white.opacity(0.75))
-                HStack {
+                HStack(spacing: 6) {
                     Text(buyDecision)
                         .font(.subheadline.weight(.bold))
                         .foregroundColor(colorForBuyBonus(buyDecision))
-                    Spacer()
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                    Spacer(minLength: 4)
                     if let maxBuy = simple?.maxSafeBuyPrice, maxBuy > 0 {
                         Text("Tối đa \(StateFormatter.formatCurrency(maxBuy))")
                             .font(.caption)
                             .foregroundColor(.white.opacity(0.8))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
                     }
                 }
             }
@@ -151,32 +172,41 @@ public struct DashboardOverlayView: View {
                     .font(.caption2.weight(.bold))
                     .foregroundColor(.cyan)
 
-                HStack {
+                HStack(spacing: 8) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Xác suất có ăn")
                             .font(.caption2)
                             .foregroundColor(.white.opacity(0.7))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
                         Text(StateFormatter.formatPercentage(forecast.estimatedWinProbPct))
                             .font(.headline.weight(.bold))
                             .foregroundColor(.green)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
                     }
-                    Spacer()
+                    Spacer(minLength: 4)
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Xác suất Scatter")
                             .font(.caption2)
                             .foregroundColor(.white.opacity(0.7))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
                         Text(StateFormatter.formatPercentage(forecast.estimatedScatterProbPct))
                             .font(.headline.weight(.bold))
                             .foregroundColor(.yellow)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
                     }
-                    Spacer()
+                    Spacer(minLength: 4)
                     VStack(alignment: .trailing, spacing: 2) {
-                        Text("Brier Score")
+                        Text("Brier")
                             .font(.caption2)
                             .foregroundColor(.white.opacity(0.7))
                         Text(forecast.calibrationBrierScore.map { String(format: "%.3f", $0) } ?? "--")
                             .font(.subheadline.weight(.semibold))
                             .foregroundColor(.white)
+                            .lineLimit(1)
                     }
                 }
 
@@ -184,6 +214,7 @@ public struct DashboardOverlayView: View {
                     Text(note)
                         .font(.caption2)
                         .foregroundColor(.white.opacity(0.68))
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
             .padding(10)
@@ -202,23 +233,30 @@ public struct DashboardOverlayView: View {
                     .foregroundColor(.yellow)
 
                 ForEach(Array(stats.prefix(8).enumerated()), id: \.offset) { _, item in
-                    HStack(spacing: 8) {
+                    HStack(spacing: 6) {
                         Circle()
                             .fill(colorFromHex(item.colorHex))
-                            .frame(width: 10, height: 10)
+                            .frame(width: 9, height: 9)
                         Text(item.symbol)
                             .font(.caption.weight(.semibold))
                             .foregroundColor(.white)
-                        Spacer()
-                        Text("\(item.appearances) lần")
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                        Spacer(minLength: 4)
+                        Text("\(item.appearances)l")
                             .font(.caption2)
                             .foregroundColor(.white.opacity(0.75))
+                            .lineLimit(1)
                         Text("Ăn \(String(format: "%.0f%%", item.winRateWhenPresentPct))")
                             .font(.caption.weight(.bold))
                             .foregroundColor(item.winRateWhenPresentPct >= 35 ? .green : .orange)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
                         Text("TB \(StateFormatter.formatCurrency(item.avgWinWhenPresent))")
                             .font(.caption2)
                             .foregroundColor(.mint)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
                     }
                 }
             }
@@ -232,31 +270,42 @@ public struct DashboardOverlayView: View {
     private var spinHistoryCard: some View {
         let history = snapshot.spinHistory ?? []
         if !history.isEmpty {
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: 8) {
                 Text("LỊCH SỬ TỪNG VÒNG QUAY")
                     .font(.caption2.weight(.bold))
                     .foregroundColor(.mint)
 
                 ForEach(Array(history.prefix(10).enumerated()), id: \.offset) { _, spin in
                     VStack(alignment: .leading, spacing: 2) {
-                        HStack {
+                        HStack(spacing: 6) {
                             Text("#\(spin.spinIndex) • \(spin.outcomeLabel)")
                                 .font(.caption.weight(.bold))
                                 .foregroundColor(spin.netAmount > 0 ? .green : (spin.winAmount > 0 ? .yellow : .red))
-                            Spacer()
-                            Text("Cược \(StateFormatter.formatCurrency(spin.betAmount)) → Ăn \(StateFormatter.formatCurrency(spin.winAmount))")
-                                .font(.caption2)
-                                .foregroundColor(.white)
-                            Text("(\(spin.netAmount >= 0 ? "+" : "")\(StateFormatter.formatCurrency(spin.netAmount)))")
+                                .lineLimit(1)
+                            Spacer(minLength: 4)
+                            Text("Lãi/Lỗ: \(spin.netAmount >= 0 ? "+" : "")\(StateFormatter.formatCurrency(spin.netAmount))")
                                 .font(.caption2.weight(.semibold))
                                 .foregroundColor(spin.netAmount >= 0 ? .green : .orange)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.8)
                         }
-                        if let symSummary = spin.symbolsSummary, !symSummary.isEmpty {
-                            Text("Hình: \(symSummary)")
+                        HStack(spacing: 6) {
+                            Text("Cược \(StateFormatter.formatCurrency(spin.betAmount)) → Ăn \(StateFormatter.formatCurrency(spin.winAmount))")
                                 .font(.caption2)
-                                .foregroundColor(.white.opacity(0.65))
+                                .foregroundColor(.white.opacity(0.85))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.8)
+                            Spacer(minLength: 4)
+                            if let symSummary = spin.symbolsSummary, !symSummary.isEmpty {
+                                Text(symSummary)
+                                    .font(.caption2)
+                                    .foregroundColor(.white.opacity(0.62))
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.75)
+                            }
                         }
                     }
+                    .padding(.vertical, 2)
                 }
             }
             .padding(10)
@@ -277,6 +326,7 @@ public struct DashboardOverlayView: View {
             Text(scatter?.resolvedVerdict ?? "RNG độc lập — không khẳng định 'sắp nổ Scatter'.")
                 .font(.caption2)
                 .foregroundColor(.cyan.opacity(0.9))
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -284,9 +334,11 @@ public struct DashboardOverlayView: View {
         let rtp = snapshot.rtpVolatility
         let risk = snapshot.resolvedRisk
         return VStack(alignment: .leading, spacing: 4) {
-            Text("RTP quan sát: \(StateFormatter.formatPercentage(rtp?.resolvedObservedRtpPercent)) | Lý thuyết: \(StateFormatter.formatPercentage(rtp?.resolvedTheoreticalRtpPercent)) | Tin cậy: \(StateFormatter.formatConfidence(snapshot.recommendation?.confidence))")
+            Text("RTP: \(StateFormatter.formatPercentage(rtp?.resolvedObservedRtpPercent)) / \(StateFormatter.formatPercentage(rtp?.resolvedTheoreticalRtpPercent)) | Tin cậy: \(StateFormatter.formatConfidence(snapshot.recommendation?.confidence))")
                 .font(.caption)
                 .foregroundColor(.mint)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
             Text("Độ đủ mẫu: \(rtp?.sampleAdequacy ?? snapshot.recommendation?.dataAdequacy ?? "Chưa đủ mẫu")")
                 .font(.caption2)
                 .foregroundColor(.white.opacity(0.75))
@@ -294,14 +346,16 @@ public struct DashboardOverlayView: View {
                 Text("Cảnh báo rủi ro: \(warning)")
                     .font(.caption.weight(.semibold))
                     .foregroundColor(risk?.isStopTriggered == true ? .red : .orange)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
     }
 
     private var disclaimerBanner: some View {
-        Text("ReplayKit + Vision OCR chỉ quan sát màn hình theo quyền hệ thống. Các vòng quay RNG độc lập; công cụ không tự đặt cược.")
+        Text("Quan sát màn hình chỉ đọc theo quyền hệ thống. Các vòng quay RNG độc lập; công cụ không tự đặt cược.")
             .font(.caption2)
             .foregroundColor(.gray)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     private func colorForAction(_ action: String, fallbackStatus: RecommendationStatus) -> Color {
