@@ -356,6 +356,35 @@ final class SlotIntelIOSTests: XCTestCase {
         XCTAssertEqual(settled.emittedSpin?.hasBuyFeature, false)
     }
 
+    func testLobbyPromoOcrTextStaysIdleAndDoesNotCreateFakeGame() throws {
+        let extractor = StandaloneOcrExtractor(settleFramesRequired: 1)
+
+        let promoLines1 = [
+            OcrLinePayload(text: "SHBET Trang Chủ", x: 30, y: 40, width: 260, height: 40),
+            OcrLinePayload(text: "Tân Thủ Khởi Động", x: 60, y: 120, width: 320, height: 48),
+            OcrLinePayload(text: "TÂN THỦ KHÚI ĐỘNG", x: 60, y: 180, width: 320, height: 48),
+            OcrLinePayload(text: "Lì Xì 1000 Tỷ - Hồng Bao May Mắn", x: 40, y: 240, width: 420, height: 44),
+            OcrLinePayload(text: "Khuyến Mãi Hội Viên", x: 80, y: 300, width: 300, height: 40)
+        ]
+
+        #if canImport(CoreGraphics)
+        let imgA = makeSyntheticReelImage(width: 500, height: 600, shiftColors: false)
+        let imgB = makeSyntheticReelImage(width: 500, height: 600, shiftColors: true)
+        let res1 = extractor.process(ocrLines: promoLines1, cgImage: imgA, imageWidth: 500, imageHeight: 600)
+        let res2 = extractor.process(ocrLines: promoLines1, cgImage: imgB, imageWidth: 500, imageHeight: 600)
+        #else
+        let res1 = extractor.process(ocrLines: promoLines1, imageWidth: 500, imageHeight: 600)
+        let res2 = extractor.process(ocrLines: promoLines1, imageWidth: 500, imageHeight: 600)
+        #endif
+
+        XCTAssertEqual(res1.game.gameId, "unknown-slot")
+        XCTAssertEqual(res1.state, .idle)
+        XCTAssertNil(res1.emittedSpin)
+        XCTAssertEqual(res2.game.gameId, "unknown-slot")
+        XCTAssertEqual(res2.state, .idle)
+        XCTAssertNil(res2.emittedSpin)
+    }
+
     func testStandaloneAnalysisEngineComputesPerSymbolStatsSpinHistoryAndNextSpinForecast() throws {
         let engine = StandaloneAnalysisEngine()
 

@@ -374,6 +374,12 @@ struct WebGameObserverView: View {
 
     private var urlBar: some View {
         HStack(spacing: 6) {
+            Image("SlotIntelLogo")
+                .resizable()
+                .scaledToFit()
+                .frame(width: 22, height: 22)
+                .clipShape(RoundedRectangle(cornerRadius: 6))
+
             Button(action: { webModel.goBack() }) {
                 Image(systemName: "chevron.left")
             }
@@ -391,7 +397,7 @@ struct WebGameObserverView: View {
                 .submitLabel(.go)
                 .onSubmit { webModel.loadUrl(webModel.urlInput) }
                 .padding(.horizontal, 8)
-                .padding(.vertical, 6)
+                .padding(.vertical, 5)
                 .background(Color.white.opacity(0.08))
                 .foregroundColor(.white)
                 .font(.caption)
@@ -399,6 +405,8 @@ struct WebGameObserverView: View {
 
             Button("Đi") { webModel.loadUrl(webModel.urlInput) }
                 .font(.caption.weight(.bold))
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
                 .buttonStyle(.borderedProminent)
 
             Button(action: { webModel.reload() }) {
@@ -406,7 +414,7 @@ struct WebGameObserverView: View {
             }
         }
         .padding(.horizontal, 10)
-        .padding(.vertical, 8)
+        .padding(.vertical, 6)
         .background(Color(red: 0.08, green: 0.10, blue: 0.16))
         .foregroundColor(.white)
     }
@@ -420,6 +428,7 @@ struct WebGameObserverView: View {
         let buyDecision = simple?.buyBonusDecision ?? "CHƯA ĐỦ DỮ LIỆU MUA HŨ"
         let spins = snap.session?.resolvedSpinCount ?? 0
         let gameName = snap.session?.gameName ?? (webModel.pageTitle.isEmpty ? "Chưa nhận diện" : webModel.pageTitle)
+        let isErrorStatus = webModel.liveStatusText.hasPrefix("Lỗi") || webModel.liveStatusText.hasPrefix("Không mở")
 
         return VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 6) {
@@ -432,23 +441,28 @@ struct WebGameObserverView: View {
                     .font(.caption2.weight(.semibold))
                     .foregroundColor(.cyan)
                     .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
                 Text("• Dư: \(StateFormatter.formatCurrency(snap.session?.currentBankroll))")
                     .font(.caption2.weight(.semibold))
                     .foregroundColor(.mint)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+                    .fixedSize(horizontal: true, vertical: false)
                 Spacer(minLength: 4)
                 Button(action: { webModel.isObserving.toggle() }) {
                     Image(systemName: webModel.isObserving ? "eye.fill" : "eye.slash")
                         .foregroundColor(webModel.isObserving ? .green : .orange)
                 }
-                Button("⤡ Thu nhỏ (Full Game)") {
+                .fixedSize(horizontal: true, vertical: false)
+
+                Button("Thu nhỏ") {
                     withAnimation(.easeInOut(duration: 0.2)) {
                         sharedState.isFullGameMode = true
                     }
                 }
                 .font(.caption2.weight(.bold))
-                .padding(.horizontal, 7)
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
+                .padding(.horizontal, 8)
                 .padding(.vertical, 4)
                 .background(Color.white.opacity(0.14))
                 .foregroundColor(.white)
@@ -458,7 +472,9 @@ struct WebGameObserverView: View {
                     webModel.showDetailSheet = true
                 }
                 .font(.caption2.weight(.bold))
-                .padding(.horizontal, 7)
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
+                .padding(.horizontal, 8)
                 .padding(.vertical, 4)
                 .background(Color.blue.opacity(0.75))
                 .foregroundColor(.white)
@@ -467,26 +483,26 @@ struct WebGameObserverView: View {
 
             HStack(spacing: 6) {
                 Text(action)
-                    .font(.caption.weight(.bold))
+                    .font(.caption2.weight(.bold))
                     .foregroundColor(.white)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+                    .fixedSize(horizontal: true, vertical: false)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 4)
                     .background(actionBadgeColor(action))
                     .cornerRadius(6)
 
                 Text("Quay: \(StateFormatter.formatCurrency(betAmount))")
-                    .font(.caption.weight(.bold))
+                    .font(.caption2.weight(.bold))
                     .foregroundColor(.green)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+                    .fixedSize(horizontal: true, vertical: false)
                     .padding(.horizontal, 7)
                     .padding(.vertical, 4)
                     .background(Color.white.opacity(0.08))
                     .cornerRadius(6)
 
-                Text(buyDecision)
+                Text("Mua Hũ: \(buyDecision)")
                     .font(.caption2.weight(.bold))
                     .foregroundColor(buyDecision == "KHÔNG NÊN MUA HŨ" ? .red : .purple)
                     .lineLimit(1)
@@ -497,13 +513,15 @@ struct WebGameObserverView: View {
                     .cornerRadius(6)
             }
 
-            Text(simple?.plainReason ?? webModel.liveStatusText)
-                .font(.caption2)
-                .foregroundColor(.white.opacity(0.75))
-                .lineLimit(1)
+            if isErrorStatus {
+                Text(webModel.liveStatusText)
+                    .font(.caption2)
+                    .foregroundColor(.orange)
+                    .lineLimit(1)
+            }
         }
         .padding(.horizontal, 10)
-        .padding(.vertical, 7)
+        .padding(.vertical, 6)
         .background(Color(red: 0.06, green: 0.09, blue: 0.14))
         .overlay(
             Rectangle()
@@ -523,14 +541,17 @@ struct WebGameObserverView: View {
 
         return VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 6) {
-                Image(systemName: "line.3.horizontal")
-                    .font(.caption2)
-                    .foregroundColor(.white.opacity(0.6))
+                Image("SlotIntelLogo")
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 18, height: 18)
+                    .clipShape(RoundedRectangle(cornerRadius: 4))
 
                 Text(action)
                     .font(.caption2.weight(.bold))
                     .foregroundColor(.white)
                     .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
                     .padding(.horizontal, 6)
                     .padding(.vertical, 3)
                     .background(actionBadgeColor(action))
@@ -540,13 +561,16 @@ struct WebGameObserverView: View {
                     .font(.caption2.weight(.bold))
                     .foregroundColor(.green)
                     .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
 
-                Button("⤢ Phóng lớn") {
+                Button("Phóng lớn") {
                     withAnimation(.easeInOut(duration: 0.2)) {
                         sharedState.isFullGameMode = false
                     }
                 }
                 .font(.caption2.weight(.bold))
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
                 .padding(.horizontal, 6)
                 .padding(.vertical, 3)
                 .background(Color.white.opacity(0.16))
@@ -557,6 +581,8 @@ struct WebGameObserverView: View {
                     webModel.showDetailSheet = true
                 }
                 .font(.caption2.weight(.bold))
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
                 .padding(.horizontal, 6)
                 .padding(.vertical, 3)
                 .background(Color.blue.opacity(0.8))

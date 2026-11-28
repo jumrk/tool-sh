@@ -35,6 +35,25 @@ public struct DashboardOverlayView: View {
     private var headerRow: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 8)
+                        .fill(
+                            LinearGradient(
+                                colors: [Color(red: 0.08, green: 0.16, blue: 0.28), Color(red: 0.12, green: 0.28, blue: 0.42)],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                        )
+                        .frame(width: 30, height: 30)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 8)
+                                .stroke(Color.cyan.opacity(0.55), lineWidth: 1)
+                        )
+                    Image(systemName: "diamond.fill")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundColor(.yellow)
+                }
+
                 VStack(alignment: .leading, spacing: 2) {
                     Text("SLOT INTEL • iPHONE OBSERVER (READ-ONLY)")
                         .font(.caption2.weight(.bold))

@@ -112,21 +112,31 @@ struct RootContentView: View {
     }
 
     private var quickStatusBanner: some View {
-        HStack {
+        HStack(spacing: 10) {
+            Image("SlotIntelLogo")
+                .resizable()
+                .scaledToFit()
+                .frame(width: 34, height: 34)
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+
             VStack(alignment: .leading, spacing: 2) {
                 Text(sharedState.analysisMode.displayTitle)
                     .font(.caption.weight(.bold))
                     .foregroundColor(.green)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
                 Text(hasReplayKitExtension
                      ? "Hỗ trợ cả Web Game trong app & ReplayKit toàn màn hình."
                      : "Đang chạy bản Sideloadly (đọc trực tiếp từ tab Web Game + AI).")
                     .font(.caption2)
                     .foregroundColor(.white.opacity(0.72))
             }
-            Spacer()
+            Spacer(minLength: 6)
             Button("Phiên mới") {
                 sharedState.resetSession()
             }
+            .lineLimit(1)
+            .fixedSize(horizontal: true, vertical: false)
             .buttonStyle(.bordered)
             .tint(.orange)
         }

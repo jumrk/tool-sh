@@ -74,14 +74,24 @@ describe('@slot-intel/server-ui HTTP + SSE + Vision Integration', () => {
     assert.match(html, /Cược bao nhiêu/);
     assert.match(html, /Các hình nổi bật/);
     assert.match(html, /apple-mobile-web-app-capable/);
+    assert.match(html, /rel="icon"[^>]*href="\/logo\.png"/);
+    assert.match(html, /rel="apple-touch-icon"[^>]*href="\/logo\.png"/);
+    assert.match(html, /<img[^>]*src="\/logo\.png"/);
     assert.match(html, /manifest\.webmanifest/);
     assert.match(html, /lanUrlText/);
+
+    const logoRes = await fetch(`${srv.url}/logo.png`);
+    assert.equal(logoRes.status, 200);
+    assert.match(logoRes.headers.get('content-type'), /image\/png/);
+    const logoBytes = new Uint8Array(await logoRes.arrayBuffer());
+    assert.ok(logoBytes.length > 1000, 'Expected non-empty logo.png');
 
     const manifestRes = await fetch(`${srv.url}/manifest.webmanifest`);
     assert.equal(manifestRes.status, 200);
     assert.match(manifestRes.headers.get('content-type'), /manifest\+json/);
     const manifestJson = await manifestRes.json();
     assert.equal(manifestJson.display, 'standalone');
+    assert.ok(Array.isArray(manifestJson.icons) && manifestJson.icons.some((i) => i.src === '/logo.png'));
 
     const netRes = await fetchJson(`${srv.url}/api/network`);
     assert.equal(netRes.status, 200);

@@ -313,7 +313,11 @@ public final class StandaloneOcrExtractor: @unchecked Sendable {
         "chrome", "edge", "safari", "firefox", "navigation", "http", "https", "www.",
         "so du", "balance", "cash", "credit", "cuoc", "bet", "stake", "thang", "win",
         "mua", "buy", "free spin", "mien phi", "scatter", "wild", "auto", "turbo", "spin",
-        "lte", "5g", "4g", "wifi", "wi-fi", "good luck", "chuc may man", "slotintel", "iphone"
+        "lte", "5g", "4g", "wifi", "wi-fi", "good luck", "chuc may man", "slotintel", "iphone",
+        "tan thu", "khoi dong", "khui dong", "li xi", "tri an", "hoi vien", "hoan tra",
+        "khuyen mai", "khuyen ma", "hong bao", "may man", "merry", "christmas",
+        "trang chu", "tai khoan", "cskh", "shbet", "dang nhap", "dang ky",
+        "nap tien", "rut tien", "diem danh", "gio vang", "su kien", "ho tro", "1000 ty"
     ]
 
     private let symbolAnalyzer = OnDeviceSymbolVisionAnalyzer()
@@ -382,8 +386,10 @@ public final class StandaloneOcrExtractor: @unchecked Sendable {
             }
         }
 
-        // Auto-discover new/unlisted slot title from top header OCR lines (y < 25% of frame height).
-        if let discoveredTitle = discoverHeaderGameTitle(ocrLines: ocrLines, imageHeight: imageHeight) {
+        // Auto-discover new/unlisted slot title from top header OCR lines ONLY when slot HUD (balance/bet) is present.
+        let hud = extractFields(from: ocrLines)
+        if (hud.balance != nil || hud.betAmount != nil),
+           let discoveredTitle = discoverHeaderGameTitle(ocrLines: ocrLines, imageHeight: imageHeight) {
             let slug = slugifyTitle(discoveredTitle)
             return StandaloneGameProfile(
                 gameId: "auto-\(slug)",
@@ -600,7 +606,8 @@ public final class StandaloneOcrExtractor: @unchecked Sendable {
         }
 
         let frameSymbols = mergeSymbols(hud: hud, visualGrid: visualGrid)
-        let isMotionActive = hud.hasSpinCue || (visualGrid?.hasReelMotion == true)
+        let hasSlotHudCue = (hud.balance != nil || hud.betAmount != nil || lastKnownBalance != nil)
+        let isMotionActive = hud.hasSpinCue || (hasSlotHudCue && visualGrid?.hasReelMotion == true)
 
         var emitted: StandaloneSpinRecord?
 
