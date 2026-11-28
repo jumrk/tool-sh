@@ -5,25 +5,33 @@ import SwiftUI
 import UIKit
 import WebKit
 
-/// Shared state across the 3 main tabs so Web Game + AI, Phân tích AI, and Cài đặt stay synchronized.
+/// Shared state across the 3 main tabs so Web Bàn Baccarat + AI, Phân tích AI, and Cài đặt stay synchronized.
 @MainActor
 final class SharedObserverState: ObservableObject {
     @Published var analysisMode: AnalysisMode = AppGroupStore.loadAnalysisMode()
     @Published var serverUrlInput: String = AppGroupStore.loadServerURLString()
-    @Published var selectedGameHint: String = AppGroupStore.loadGameHint() ?? ""
+    @Published var selectedTableHint: String = AppGroupStore.loadTableHint() ?? ""
     @Published var connectionStatus: String = "Chưa kiểm tra kết nối"
     @Published var isConnected: Bool = false
     @Published var broadcastStatus: String = AppGroupStore.loadBroadcastStatus()
     @Published var snapshot: AnalysisSnapshot = AppGroupStore.loadLatestSnapshot() ?? AnalysisSnapshot()
     @Published var isFullGameMode: Bool = false
+    @Published var geminiApiKeyInput: String = AppGroupStore.loadGeminiApiKey()
+    @Published var geminiModel: String = AppGroupStore.loadGeminiModel()
+    @Published var geminiEnabled: Bool = AppGroupStore.loadGeminiEnabled()
+    @Published var geminiTestStatus: String = ""
+    @Published var isTestingGemini: Bool = false
 
-    let extractor = StandaloneOcrExtractor(settleFramesRequired: 2)
-    var engine = StandaloneAnalysisEngine(initialStates: AppGroupStore.loadStandaloneStates())
+    let extractor = StandaloneBaccaratExtractor()
+    var engine = StandaloneBaccaratEngine(initialStates: AppGroupStore.loadStandaloneStates())
+    let geminiClient = GeminiAdvisorClient()
+    private var lastGeminiSignature: String = ""
 
     func resetSession() {
         AppGroupStore.resetStandaloneSession()
         extractor.reset()
         engine.reset()
+        lastGeminiSignature = ""
         snapshot = AnalysisSnapshot()
         broadcastStatus = AppGroupStore.loadBroadcastStatus()
     }
@@ -34,26 +42,68 @@ final class SharedObserverState: ObservableObject {
         }
         broadcastStatus = AppGroupStore.loadBroadcastStatus()
     }
+
+    func triggerGeminiIfNeeded(force: Bool = false) {
+        guard analysisMode == .standalone else { return }
+        let apiKey = AppGroupStore.loadGeminiApiKey()
+        guard geminiEnabled, apiKey.count > 8 else { return }
+
+        let handsCount = snapshot.session?.resolvedHandCount ?? snapshot.roadmap?.totalHands ?? 0
+        guard handsCount > 0 || !(snapshot.roadmap?.beadPlate.isEmpty ?? true) else { return }
+
+        let shoe = snapshot.session?.shoeId ?? "shoe"
+        let tail = snapshot.roadmap?.beadPlate.suffix(12).joined() ?? ""
+        let sig = "\(shoe)|\(handsCount)|\(tail)|\(geminiModel)"
+        guard force || sig != lastGeminiSignature else { return }
+
+        lastGeminiSignature = sig
+        let snapToAnalyze = snapshot
+        let model = geminiModel
+
+        let pendingAdvisor = GeminiAdvisorPayload(
+            enabled: true,
+            status: "pending",
+            model: model,
+            suggestedSide: snapToAnalyze.geminiAdvisor?.suggestedSide,
+            confidence: snapToAnalyze.geminiAdvisor?.confidence,
+            patternRead: snapToAnalyze.geminiAdvisor?.patternRead,
+            vietnameseReason: "Gemini đang đọc bảng cầu...",
+            guarantee: false
+        )
+        snapshot = snapToAnalyze.withGeminiMerged(geminiAdvisor: pendingAdvisor)
+
+        Task {
+            let enhanced = await geminiClient.enhance(
+                snapshot: snapToAnalyze,
+                apiKey: apiKey,
+                preferredModel: model
+            )
+            await MainActor.run {
+                if self.lastGeminiSignature == sig {
+                    self.snapshot = enhanced
+                    AppGroupStore.saveLatestSnapshot(enhanced)
+                }
+            }
+        }
+    }
 }
 
-/// Strictly read-only WKWebView observer:
-/// - Conforms to WKNavigationDelegate + WKUIDelegate so `target="_blank"`, `window.open(...)`,
-///   and JS alert/confirm dialogs work reliably in slot lobbies like 1shh2.org.
-/// - Forces mobile viewport (`preferredContentMode = .mobile`) and captures periodic snapshots
-///   without injecting JavaScript or automating any clicks/bets.
+/// Strictly read-only WKWebView observer for Baccarat tables (default https://sssh96.com/):
+/// - Conforms to WKNavigationDelegate + WKUIDelegate (`target="_blank"`, `window.open`, JS dialogs).
+/// - Forces Mobile Safari User-Agent + mobile viewport + GeometryReader full-screen bounds.
+/// - Captures periodic snapshots without injecting JavaScript or automating bets.
 @MainActor
 final class WebGameObserverModel: NSObject, ObservableObject, WKNavigationDelegate, WKUIDelegate {
-    @Published var urlInput: String = "https://1shh2.org/"
-    @Published var currentUrl: String = "https://1shh2.org/"
+    @Published var urlInput: String = "https://sssh96.com/"
+    @Published var currentUrl: String = "https://sssh96.com/"
     @Published var pageTitle: String = ""
     @Published var canGoBack: Bool = false
     @Published var canGoForward: Bool = false
     @Published var isLoading: Bool = false
     @Published var isObserving: Bool = true
-    @Published var liveStatusText: String = "Sẵn sàng quan sát Web Game"
+    @Published var liveStatusText: String = "Sẵn sàng quan sát bàn Baccarat"
     @Published var showDetailSheet: Bool = false
 
-    // JavaScript alert/confirm bridge state so site prompts never stall taps
     @Published var jsAlertMessage: String?
     @Published var jsConfirmMessage: String?
     private var jsAlertCompletion: (() -> Void)?
@@ -109,8 +159,6 @@ final class WebGameObserverModel: NSObject, ObservableObject, WKNavigationDelega
         completion?(accepted)
     }
 
-    // MARK: - WKNavigationDelegate
-
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
         syncNavigationState(webView, loading: true)
     }
@@ -128,8 +176,6 @@ final class WebGameObserverModel: NSObject, ObservableObject, WKNavigationDelega
         syncNavigationState(webView, loading: false)
         liveStatusText = "Không mở được trang: \(error.localizedDescription)"
     }
-
-    // MARK: - WKUIDelegate (handles target="_blank" / window.open game launches & JS dialogs)
 
     func webView(
         _ webView: WKWebView,
@@ -203,7 +249,7 @@ final class WebGameObserverModel: NSObject, ObservableObject, WKNavigationDelega
             }
 
             let titleSnapshot = webView.title
-            let gameHint = sharedState.selectedGameHint.isEmpty ? nil : sharedState.selectedGameHint
+            let tableHint = sharedState.selectedTableHint.isEmpty ? nil : sharedState.selectedTableHint
             let mode = sharedState.analysisMode
             let serverUrl = AppGroupStore.loadServerURL()
 
@@ -227,8 +273,8 @@ final class WebGameObserverModel: NSObject, ObservableObject, WKNavigationDelega
                             height: summary.height,
                             frameBase64: nil,
                             ocrLines: summary.ocrLines,
-                            windowTitle: titleSnapshot ?? "iOS In-App WebGame",
-                            gameHint: gameHint
+                            windowTitle: titleSnapshot ?? "iOS In-App Baccarat",
+                            tableHint: tableHint
                         )
                         let response = try await client.sendVisionFrame(req)
                         await MainActor.run {
@@ -241,7 +287,7 @@ final class WebGameObserverModel: NSObject, ObservableObject, WKNavigationDelega
                                 AppGroupStore.saveLatestSnapshot(analysis)
                             }
                             sharedState.isConnected = true
-                            self.liveStatusText = "Server • \(response.game?.gameName ?? "Đang đọc") • \(summary.ocrLines.count) OCR"
+                            self.liveStatusText = "Server • \(response.table?.tableName ?? "Baccarat") • \(summary.ocrLines.count) OCR"
                         }
                         return
                     }
@@ -250,25 +296,26 @@ final class WebGameObserverModel: NSObject, ObservableObject, WKNavigationDelega
                         let extracted = sharedState.extractor.process(
                             ocrLines: summary.ocrLines,
                             cgImage: summary.cgImage,
-                            imageWidth: summary.width,
-                            imageHeight: summary.height,
                             windowTitle: titleSnapshot,
-                            gameHint: gameHint
+                            tableHint: tableHint
                         )
 
-                        if let spin = extracted.emittedSpin {
-                            let updated = sharedState.engine.ingestSpin(spin)
+                        for hand in extracted.emittedHands {
+                            let updated = sharedState.engine.ingestHand(hand)
                             sharedState.snapshot = updated
                             AppGroupStore.saveStandaloneStates(sharedState.engine.allStates())
                             AppGroupStore.saveLatestSnapshot(updated)
-                        } else if let existing = sharedState.engine.state(for: extracted.game.gameId) {
+                        }
+                        if extracted.emittedHands.isEmpty,
+                           let existing = sharedState.engine.state(for: extracted.table.tableId) {
                             let updated = sharedState.engine.buildSnapshot(for: existing)
                             sharedState.snapshot = updated
                             AppGroupStore.saveLatestSnapshot(updated)
                         }
+                        sharedState.triggerGeminiIfNeeded()
 
-                        let symTotal = extracted.visualGrid?.symbolCounts.values.reduce(0, +) ?? 0
-                        self.liveStatusText = "\(extracted.game.gameName) • \(extracted.state.rawValue) (\(summary.ocrLines.count) OCR, \(symTotal) ô)"
+                        let roadTotal = extracted.visualRoadmap?.detectedTotalFromGrid ?? 0
+                        self.liveStatusText = "\(extracted.table.tableName) • \(extracted.state.rawValue) (\(summary.ocrLines.count) OCR, \(roadTotal) cầu)"
                     }
                 } catch {
                     await MainActor.run {
@@ -299,7 +346,6 @@ private struct WebViewContainer: UIViewRepresentable {
     }
 
     func updateUIView(_ uiView: WKWebView, context: Context) {
-        // Keep delegates wired without reloading when parent SwiftUI state toggles full-game mode.
         uiView.navigationDelegate = model
         uiView.uiDelegate = model
     }
@@ -323,7 +369,7 @@ struct WebGameObserverView: View {
                         liveAiHudStrip
                     }
                     WebViewContainer(model: webModel)
-                        .id("persistent-slot-webview")
+                        .id("persistent-baccarat-webview")
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .ignoresSafeArea(.keyboard, edges: .bottom)
                         .ignoresSafeArea(.container, edges: sharedState.isFullGameMode ? .bottom : [])
@@ -340,7 +386,7 @@ struct WebGameObserverView: View {
         .onReceive(captureTimer) { _ in
             webModel.captureAndAnalyzeTick(sharedState: sharedState)
         }
-        .alert("Thông báo từ trang game", isPresented: Binding(
+        .alert("Thông báo từ bàn Baccarat", isPresented: Binding(
             get: { webModel.jsAlertMessage != nil },
             set: { if !$0 { webModel.dismissJsAlert() } }
         )) {
@@ -348,7 +394,7 @@ struct WebGameObserverView: View {
         } message: {
             Text(webModel.jsAlertMessage ?? "")
         }
-        .alert("Xác nhận từ trang game", isPresented: Binding(
+        .alert("Xác nhận từ bàn Baccarat", isPresented: Binding(
             get: { webModel.jsConfirmMessage != nil },
             set: { if !$0 { webModel.resolveJsConfirm(false) } }
         )) {
@@ -367,7 +413,7 @@ struct WebGameObserverView: View {
                     .padding(14)
                 }
                 .background(Color(red: 0.04, green: 0.06, blue: 0.10).ignoresSafeArea())
-                .navigationTitle("Phân tích chi tiết AI")
+                .navigationTitle("Phân tích chi tiết Baccarat AI")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .navigationBarTrailing) {
@@ -396,7 +442,7 @@ struct WebGameObserverView: View {
             }
             .disabled(!webModel.canGoForward)
 
-            TextField("https://1shh2.org/", text: $webModel.urlInput)
+            TextField("https://sssh96.com/", text: $webModel.urlInput)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
                 .keyboardType(.URL)
@@ -429,21 +475,21 @@ struct WebGameObserverView: View {
         let snap = sharedState.snapshot
         let simple = snap.resolvedSimpleDecision
         let rec = snap.recommendation
-        let action = simple?.betAction ?? (rec?.parsedStatus.rawValue ?? RecommendationStatus.keep.rawValue)
+        let action = simple?.betAction ?? "ĐẶT NHÀ CÁI (B)"
         let betAmount = simple?.recommendedBetAmount ?? rec?.suggestedBet ?? rec?.currentBet
-        let buyDecision = simple?.buyBonusDecision ?? "CHƯA ĐỦ DỮ LIỆU MUA HŨ"
-        let spins = snap.session?.resolvedSpinCount ?? 0
-        let gameName = snap.session?.gameName ?? (webModel.pageTitle.isEmpty ? "Chưa nhận diện" : webModel.pageTitle)
+        let evSummary = simple?.evSummary ?? "EV B 1.06% | P 1.24% | Tránh Hòa"
+        let hands = snap.session?.resolvedHandCount ?? 0
+        let tableName = snap.session?.resolvedTableName ?? (webModel.pageTitle.isEmpty ? "Baccarat (Tự động)" : webModel.pageTitle)
         let isErrorStatus = webModel.liveStatusText.hasPrefix("Lỗi") || webModel.liveStatusText.hasPrefix("Không mở")
 
         return VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 6) {
-                Text(gameName)
+                Text(tableName)
                     .font(.caption.weight(.bold))
                     .foregroundColor(.white)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
-                Text("• \(spins)v")
+                Text("• \(hands) ván")
                     .font(.caption2.weight(.semibold))
                     .foregroundColor(.cyan)
                     .lineLimit(1)
@@ -498,7 +544,7 @@ struct WebGameObserverView: View {
                     .background(actionBadgeColor(action))
                     .cornerRadius(6)
 
-                Text("Quay: \(StateFormatter.formatCurrency(betAmount))")
+                Text("Cược: \(StateFormatter.formatCurrency(betAmount))")
                     .font(.caption2.weight(.bold))
                     .foregroundColor(.green)
                     .lineLimit(1)
@@ -508,9 +554,19 @@ struct WebGameObserverView: View {
                     .background(Color.white.opacity(0.08))
                     .cornerRadius(6)
 
-                Text("Mua Hũ: \(buyDecision)")
+                Text(geminiChipText)
                     .font(.caption2.weight(.bold))
-                    .foregroundColor(buyDecision == "KHÔNG NÊN MUA HŨ" ? .red : .purple)
+                    .foregroundColor(.white)
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 4)
+                    .background(geminiChipColor)
+                    .cornerRadius(6)
+
+                Text(evSummary)
+                    .font(.caption2.weight(.bold))
+                    .foregroundColor(.orange)
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
                     .padding(.horizontal, 7)
@@ -541,11 +597,11 @@ struct WebGameObserverView: View {
         let snap = sharedState.snapshot
         let simple = snap.resolvedSimpleDecision
         let rec = snap.recommendation
-        let action = simple?.betAction ?? (rec?.parsedStatus.rawValue ?? RecommendationStatus.keep.rawValue)
+        let action = simple?.betAction ?? "ĐẶT NHÀ CÁI (B)"
         let betAmount = simple?.recommendedBetAmount ?? rec?.suggestedBet ?? rec?.currentBet
-        let buyDecision = simple?.buyBonusDecision ?? "CHƯA ĐỦ DỮ LIỆU MUA HŨ"
+        let evShort = "EV B 1.06% | P 1.24% | Tránh Hòa"
 
-        let maxX = max(4, containerSize.width - 290)
+        let maxX = max(4, containerSize.width - 300)
         let maxY = max(4, containerSize.height - 76)
         let clampedX = min(max(4, pillOffset.width + dragTranslation.width), maxX)
         let clampedY = min(max(4, pillOffset.height + dragTranslation.height), maxY)
@@ -568,7 +624,7 @@ struct WebGameObserverView: View {
                     .background(actionBadgeColor(action))
                     .cornerRadius(5)
 
-                Text("Quay \(StateFormatter.formatCurrency(betAmount))")
+                Text("Cược \(StateFormatter.formatCurrency(betAmount))")
                     .font(.caption2.weight(.bold))
                     .foregroundColor(.green)
                     .lineLimit(1)
@@ -601,11 +657,23 @@ struct WebGameObserverView: View {
                 .cornerRadius(5)
             }
 
-            Text("Hũ: \(buyDecision)")
-                .font(.caption2.weight(.semibold))
-                .foregroundColor(buyDecision == "KHÔNG NÊN MUA HŨ" ? .red : .cyan)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
+            HStack(spacing: 6) {
+                Text(geminiChipText)
+                    .font(.caption2.weight(.bold))
+                    .foregroundColor(.white)
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(geminiChipColor)
+                    .cornerRadius(4)
+
+                Text(evShort)
+                    .font(.caption2.weight(.semibold))
+                    .foregroundColor(.orange)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 7)
@@ -629,13 +697,40 @@ struct WebGameObserverView: View {
         )
     }
 
-    private func actionBadgeColor(_ action: String) -> Color {
-        switch action {
-        case "NÂNG TIỀN": return .green
-        case "GIẢM TIỀN": return .orange
-        case "DỪNG CHƠI": return .red
-        default: return .blue
+    private var geminiChipText: String {
+        if let g = sharedState.snapshot.geminiAdvisor, g.enabled {
+            if g.status == "pending" {
+                return "Gemini: Đọc..."
+            }
+            if let side = g.suggestedSide, !side.isEmpty {
+                return "Gemini: \(side) \(StateFormatter.formatConfidence(g.confidence))"
+            }
+            return "Gemini: Sẵn sàng"
         }
+        if !sharedState.geminiEnabled {
+            return "Gemini: Tắt"
+        }
+        if AppGroupStore.loadGeminiApiKey().count <= 8 {
+            return "Gemini: Chưa key"
+        }
+        return "Gemini: Chờ cầu"
+    }
+
+    private var geminiChipColor: Color {
+        if let g = sharedState.snapshot.geminiAdvisor, g.enabled {
+            if g.status == "error" { return Color.orange.opacity(0.75) }
+            if g.suggestedSide == "P" { return Color.blue.opacity(0.75) }
+            if g.suggestedSide == "B" { return Color.purple.opacity(0.8) }
+        }
+        return Color.white.opacity(0.14)
+    }
+
+    private func actionBadgeColor(_ action: String) -> Color {
+        let upper = action.uppercased()
+        if upper.contains("DỪNG") { return .red }
+        if upper.contains("NHÀ CÁI") || upper.contains("(B)") { return Color(red: 0.78, green: 0.18, blue: 0.22) }
+        if upper.contains("NHÀ CON") || upper.contains("(P)") { return Color(red: 0.14, green: 0.42, blue: 0.85) }
+        return .orange
     }
 }
 #endif

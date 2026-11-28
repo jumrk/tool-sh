@@ -2,8 +2,8 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 
 /**
- * Writes exact observed backtest & out-of-sample validation results to JSON and Markdown.
- * Never fabricates or extrapolates metrics; reports observed values verbatim.
+ * Writes exact observed 8-deck Baccarat out-of-sample validation results to JSON and Markdown.
+ * Never fabricates numbers; reports exact observed accuracy, EV, drawdown, and ruin rates.
  *
  * @param {object} report
  * @param {string} reportsDir
@@ -21,7 +21,7 @@ export async function writeValidationReports(report, reportsDir) {
 }
 
 /**
- * Formats a transparent Markdown validation report from observed metrics.
+ * Formats a transparent Markdown validation report for 8-deck Baccarat evaluation.
  * @param {object} report
  * @returns {string}
  */
@@ -29,64 +29,62 @@ export function formatMarkdownReport(report) {
   const lines = [];
   const agg = report.aggregate;
 
-  lines.push('# Slot-Intel Out-of-Sample Backtest & Validation Report');
+  lines.push('# Baccarat-Intel Out-of-Sample 8-Deck Backtest & Validation Report');
   lines.push('');
   lines.push(`- **Generated At**: ${report.generatedAt}`);
   lines.push(`- **Mode**: ${report.mode}`);
   lines.push(`- **Pre-Outcome Logging Invariant Verified**: ${report.invariants.preOutcomeLoggingVerified}`);
-  lines.push(`- **Train/Eval Strict Disjoint Split Verified**: ${report.invariants.disjointSplitsVerified}`);
-  lines.push(`- **Strict Game Isolation Verified**: ${report.invariants.gameIsolationVerified}`);
-  lines.push(`- **Total Calibration Spins (Training)**: ${agg.totalCalibrationSpins}`);
-  lines.push(`- **Total Held-Out Evaluation Spins**: ${agg.totalEvaluationSpins}`);
-  lines.push(`- **Total Predictions Logged Before Spin Reveal**: ${agg.totalPredictionsLogged}`);
+  lines.push(`- **Train/Eval Disjoint Shoes Verified**: ${report.invariants.disjointSplitsVerified}`);
+  lines.push(`- **Strict Table Isolation Verified**: ${report.invariants.tableIsolationVerified}`);
+  lines.push(`- **Tie Never Recommended Verified**: ${report.invariants.tieNeverRecommended}`);
+  lines.push(`- **Total Calibration Hands (Training Shoes)**: ${agg.totalCalibrationHands}`);
+  lines.push(`- **Total Held-Out Evaluation Hands**: ${agg.totalEvaluationHands}`);
+  lines.push(`- **Total Pre-Outcome Predictions Reconciled**: ${agg.totalPredictionsLogged}`);
   lines.push('');
 
-  lines.push('## 1. Aggregate Prediction & Calibration Metrics (Held-Out Unseen Sessions)');
+  lines.push('## 1. Aggregate Prediction & Calibration Metrics (Held-Out Unseen Shoes)');
   lines.push('');
   lines.push('| Metric | Observed Value | Notes |');
   lines.push('|---|---:|---|');
-  lines.push(`| Spin Win-Direction Accuracy | ${(agg.winPredictionAccuracy * 100).toFixed(2)}% | Cannot beat RNG randomness on i.i.d. spin outcomes |`);
-  lines.push(`| Scatter Trigger Prediction Brier Score | ${agg.scatterBrierScore.toFixed(4)} | Lower is better calibrated (0 = perfect, 0.25 = uninformative 50/50) |`);
-  lines.push(`| Hit Probability Brier Score | ${agg.hitBrierScore.toFixed(4)} | Calibration of predicted win probability vs actual hits |`);
-  lines.push(`| Probability Calibration Error (MAE) | ${(agg.calibrationMae * 100).toFixed(2)}% | Mean absolute error between predicted & observed frequencies |`);
-  lines.push(`| Scatter "Sắp Nổ" Hypothesis Rejection Rate | ${(agg.scatterFallacyRejectionRate * 100).toFixed(2)}% | Correctly rejects gambler's fallacy when no statistical anomaly exists |`);
+  lines.push(`| Non-Tie Side Accuracy | ${(agg.nonTieSideAccuracy * 100).toFixed(2)}% | Baseline Banker vs Player (~50.68% theoretical) |`);
+  lines.push(`| All-Hand Side Accuracy (incl. Tie) | ${(agg.allHandSideAccuracy * 100).toFixed(2)}% | Includes ~9.5% Tie pushes |`);
+  lines.push(`| Multi-Class Brier Score (B/P/T) | ${agg.brierMultiClass.toFixed(4)} | Lower is better calibrated |`);
+  lines.push(`| Banker Brier Score | ${agg.brierBanker.toFixed(4)} | Binary Banker outcome calibration |`);
+  lines.push(`| Probability Calibration Error (MAE) | ${(agg.calibrationMae * 100).toFixed(2)}% | Predicted vs observed B/P frequency MAE |`);
+  lines.push(`| Roadmap Pattern Fallacy Rejection Rate | ${(agg.patternFallacyRejectionRate * 100).toFixed(2)}% | Rejects guaranteed "theo bệt / bẻ cầu" determinism |`);
   lines.push('');
 
-  lines.push('## 2. Bankroll & Risk Performance vs Baselines (Paired Unseen Sessions)');
+  lines.push('## 2. Paired Strategy Comparison Across Identical Unseen 8-Deck Shoes');
   lines.push('');
-  lines.push('| Strategy | Avg Final Bankroll | Median Final Bankroll | Avg Return (%) | Avg Max Drawdown (%) | Ruin Rate (%) |');
-  lines.push('|---|---:|---:|---:|---:|---:|');
+  lines.push('| Strategy | Non-Tie Acc (%) | Observed EV (%) | Avg Final | Median Final | Avg Return (%) | Avg MaxDD (%) | Ruin Rate (%) |');
+  lines.push('|---|---:|---:|---:|---:|---:|---:|---:|');
   for (const [name, s] of Object.entries(agg.strategies)) {
     lines.push(
-      `| ${name} | ${s.avgFinalBankroll.toFixed(2)} | ${(s.medianFinalBankroll ?? s.avgFinalBankroll).toFixed(2)} | ${s.avgReturnPct.toFixed(2)}% | ${s.avgMaxDrawdownPct.toFixed(2)}% | ${(s.ruinRate * 100).toFixed(2)}% |`
+      `| ${name} | ${s.avgAccuracyExclTiePct.toFixed(2)}% | ${s.observedEvPct.toFixed(2)}% | ${s.avgFinalBankroll.toFixed(2)} | ${s.medianFinalBankroll.toFixed(2)} | ${s.avgReturnPct.toFixed(2)}% | ${s.avgMaxDrawdownPct.toFixed(2)}% | ${(s.ruinRate * 100).toFixed(2)}% |`
     );
   }
   lines.push('');
 
-  lines.push('## 3. Per-Game Out-of-Sample Breakdown (Strictly Isolated by Game ID)');
+  lines.push('## 3. Per-Table Out-of-Sample Breakdown');
   lines.push('');
-  for (const game of report.perGame) {
-    lines.push(`### ${game.gameName} (\`${game.gameId}\` — ${game.provider})`);
+  for (const table of report.perTable) {
+    lines.push(`### ${table.tableName} (\`${table.tableId}\` — ${table.isCommissionFree ? 'Super 6 No-Commission' : '5% Banker Commission'})`);
     lines.push('');
-    lines.push(`- **Theoretical RTP**: ${(game.theoreticalRtp * 100).toFixed(2)}%`);
-    lines.push(`- **Calibration Spins / Sessions**: ${game.calibrationSpins} spins across ${game.calibrationSessions} sessions`);
-    lines.push(`- **Held-Out Evaluation Spins / Sessions**: ${game.evaluationSpins} spins across ${game.evaluationSessions} sessions`);
-    lines.push(`- **Observed Evaluation RTP**: ${(game.observedEvaluationRtp * 100).toFixed(2)}%`);
-    lines.push(`- **Scatter Observed Freq vs Predicted Avg**: ${(game.observedScatterRate * 100).toFixed(2)}% vs ${(game.predictedScatterRate * 100).toFixed(2)}%`);
-    lines.push(`- **Scatter Brier Score**: ${game.scatterBrierScore.toFixed(4)} | **Calibration MAE**: ${(game.calibrationMae * 100).toFixed(2)}%`);
-    lines.push(`- **"Sắp Nổ" Fallacy Rejection Rate**: ${(game.scatterFallacyRejectionRate * 100).toFixed(2)}%`);
+    lines.push(`- **Calibration / Evaluation Hands**: ${table.calibrationHands} cal / ${table.evaluationHands} eval (${table.evaluationShoes} unseen shoes)`);
+    lines.push(`- **Observed B / P / T**: ${table.observedOutcomeRates.bankerPct.toFixed(2)}% / ${table.observedOutcomeRates.playerPct.toFixed(2)}% / ${table.observedOutcomeRates.tiePct.toFixed(2)}%`);
+    lines.push(`- **Non-Tie Side Accuracy**: ${(table.nonTieSideAccuracy * 100).toFixed(2)}% | **Multi-Class Brier**: ${table.brierMultiClass.toFixed(4)} | **Calibration MAE**: ${(table.calibrationMae * 100).toFixed(2)}%`);
     lines.push('');
-    lines.push('| Strategy | Avg Final Bankroll | Median Final Bankroll | Avg Return (%) | Avg Max Drawdown (%) | Ruin Rate (%) |');
-    lines.push('|---|---:|---:|---:|---:|---:|');
-    for (const [name, s] of Object.entries(game.strategies)) {
+    lines.push('| Strategy | Non-Tie Acc (%) | Observed EV (%) | Avg Final | Median Final | Avg MaxDD (%) | Ruin Rate (%) |');
+    lines.push('|---|---:|---:|---:|---:|---:|---:|');
+    for (const [name, s] of Object.entries(table.strategies)) {
       lines.push(
-        `| ${name} | ${s.avgFinalBankroll.toFixed(2)} | ${(s.medianFinalBankroll ?? s.avgFinalBankroll).toFixed(2)} | ${s.avgReturnPct.toFixed(2)}% | ${s.avgMaxDrawdownPct.toFixed(2)}% | ${(s.ruinRate * 100).toFixed(2)}% |`
+        `| ${name} | ${s.avgAccuracyExclTiePct.toFixed(2)}% | ${s.observedEvPct.toFixed(2)}% | ${s.avgFinalBankroll.toFixed(2)} | ${s.medianFinalBankroll.toFixed(2)} | ${s.avgMaxDrawdownPct.toFixed(2)}% | ${(s.ruinRate * 100).toFixed(2)}% |`
       );
     }
     lines.push('');
   }
 
-  lines.push('## 4. Scientific Conclusions & Honest RNG Limitations');
+  lines.push('## 4. Scientific Conclusions & Honest Baccarat Limitations');
   lines.push('');
   for (const note of report.conclusions) {
     lines.push(`- ${note}`);

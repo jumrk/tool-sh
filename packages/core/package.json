@@ -1,7 +1,7 @@
 {
   "name": "@slot-intel/core",
-  "version": "1.0.0",
-  "description": "AI Game Analysis, Probability, Statistics, Risk, Recommendation & Continuous Learning Core",
+  "version": "2.0.0",
+  "description": "Honest Real-Time Baccarat AI Intelligence: 8-Deck Shoe Probability, EOR, Roadmaps, Risk Management & Pre-Outcome Calibration Core",
   "type": "module",
   "main": "./src/index.js",
   "exports": {

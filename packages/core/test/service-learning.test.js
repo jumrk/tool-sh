@@ -4,318 +4,237 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
-  SlotIntelligenceService,
-  SlotDatabase,
+  BaccaratIntelligenceService,
+  BaccaratDatabase,
   ValidationError
 } from '../src/index.js';
 
-describe('SlotIntelligenceService, Pre-Outcome Logging & Game Isolation', () => {
-  it('enforces pre-outcome prediction logging invariant and computes Brier/ECE reconciliation', () => {
-    const svc = new SlotIntelligenceService();
+describe('BaccaratIntelligenceService, Pre-Outcome Calibration & Table Isolation', () => {
+  it('enforces pre-outcome prediction logging invariant and computes multi-class Brier/ECE reconciliation', () => {
+    const svc = new BaccaratIntelligenceService();
     svc.startSession({
-      sessionId: 'sess-cal-1',
-      gameId: 'PG-Mahjong',
-      gameName: 'Mahjong Ways 2',
-      provider: 'PG',
-      bankroll: 2000,
-      baseBet: 10,
-      theoreticalRtp: 0.969,
-      theoreticalScatterProb: 0.07
+      sessionId: 'bac-cal-1',
+      tableId: 'Baccarat-C07',
+      tableName: 'Baccarat C07',
+      shoeId: 'shoe-1',
+      bankroll: 10000,
+      baseBet: 100
     });
 
-    let balance = 2000;
-    for (let i = 0; i < 15; i += 1) {
-      // Log prediction BEFORE spin i outcome is revealed
-      const { prediction } = svc.logPreOutcomePrediction('sess-cal-1', { spinIndex: i });
+    const seq = ['B', 'P', 'B', 'B', 'T', 'P', 'B', 'P', 'B', 'B', 'P', 'B'];
+    let balance = 10000;
+
+    for (let i = 0; i < seq.length; i += 1) {
+      const { prediction } = svc.logPreOutcomePrediction('bac-cal-1', { handIndex: i });
       assert.equal(prediction.status, 'PENDING');
-      assert.equal(prediction.targetSpinIndex, i);
+      assert.equal(prediction.targetHandIndex, i);
 
-      const win = i % 3 === 0 ? 25 : 0;
-      const scatter = i === 7 ? 2 : 0;
+      const outcome = seq[i];
+      const betSide = 'B';
+      const betAmount = 100;
+      const winAmount = outcome === 'B' ? 195 : outcome === 'T' ? 100 : 0;
       const before = balance;
-      balance = before - 10 + win;
+      balance = before - betAmount + winAmount;
 
-      const ingested = svc.ingestSpin({
-        sessionId: 'sess-cal-1',
-        gameId: 'PG-Mahjong',
-        spinIndex: i,
-        betAmount: 10,
-        winAmount: win,
+      const ingested = svc.ingestHand({
+        sessionId: 'bac-cal-1',
+        tableId: 'Baccarat-C07',
+        shoeId: 'shoe-1',
+        handIndex: i,
+        outcome,
+        betSide,
+        betAmount,
+        winAmount,
         balanceBefore: before,
         balanceAfter: balance,
-        scatterCount: scatter,
         source: 'backtest'
       });
 
       assert.ok(ingested.evaluation);
       assert.equal(ingested.evaluation.predictionId, prediction.predictionId);
-      assert.ok(ingested.evaluation.brierWin >= 0 && ingested.evaluation.brierWin <= 1);
-      assert.ok(ingested.evaluation.brierScatter >= 0 && ingested.evaluation.brierScatter <= 1);
+      assert.ok(ingested.evaluation.brierMultiClass >= 0 && ingested.evaluation.brierMultiClass <= 2);
+      assert.ok(ingested.evaluation.brierBanker >= 0 && ingested.evaluation.brierBanker <= 1);
 
-      // Trying to log a prediction AFTER spin i has been observed MUST fail!
+      // Trying to log pre-outcome prediction AFTER hand i has been observed MUST throw ValidationError
       assert.throws(
-        () => svc.logPreOutcomePrediction('sess-cal-1', { spinIndex: i }),
+        () => svc.logPreOutcomePrediction('bac-cal-1', { handIndex: i }),
         ValidationError
       );
     }
 
-    const analysis = svc.analyzeSession('sess-cal-1');
-    assert.equal(analysis.calibration.evaluatedCount, 15);
-    assert.ok(analysis.calibration.brierWin !== null);
+    const analysis = svc.analyzeSession('bac-cal-1');
+    assert.equal(analysis.calibration.evaluatedCount, 12);
+    assert.ok(analysis.calibration.brierMultiClass !== null);
+    assert.ok(analysis.calibration.brierBanker !== null);
     assert.ok(analysis.calibration.calibrationError !== null);
     assert.equal(analysis.calibration.reliabilityBins.length, 5);
+    assert.equal(analysis.handHistory.length, 12);
+    assert.equal(analysis.roadmap.counts.banker, 7);
+    assert.equal(analysis.roadmap.counts.player, 4);
+    assert.equal(analysis.roadmap.counts.tie, 1);
 
     svc.close();
   });
 
-  it('strictly isolates gameId profiles, histories, and calibration metrics (Game A != Game B)', () => {
-    const svc = new SlotIntelligenceService();
+  it('strictly isolates tableId profiles, histories, and calibration metrics (Table A != Table B)', () => {
+    const svc = new BaccaratIntelligenceService();
 
-    // Game A: high payouts & frequent scatters
     svc.startSession({
-      sessionId: 'sess-a1',
-      gameId: 'GAME-A',
-      gameName: 'Game Alpha',
-      bankroll: 5000,
-      baseBet: 10,
-      theoreticalRtp: 0.97
+      sessionId: 'tbl-a-1',
+      tableId: 'TABLE-A',
+      tableName: 'Speed Baccarat A',
+      shoeId: 'shoe-a1',
+      bankroll: 50000,
+      baseBet: 500
     });
 
-    let balA = 5000;
-    for (let i = 0; i < 25; i += 1) {
-      svc.logPreOutcomePrediction('sess-a1', { spinIndex: i });
-      const win = 50; // huge 500% RTP
-      const before = balA;
-      balA = before - 10 + win;
-      svc.ingestSpin({
-        sessionId: 'sess-a1',
-        gameId: 'GAME-A',
-        spinIndex: i,
-        betAmount: 10,
-        winAmount: win,
-        balanceBefore: before,
-        balanceAfter: balA,
-        scatterCount: 3
+    for (let i = 0; i < 15; i += 1) {
+      svc.logPreOutcomePrediction('tbl-a-1', { handIndex: i });
+      svc.ingestHand({
+        sessionId: 'tbl-a-1',
+        tableId: 'TABLE-A',
+        shoeId: 'shoe-a1',
+        handIndex: i,
+        outcome: 'B',
+        betSide: 'B',
+        betAmount: 500,
+        winAmount: 975,
+        balanceBefore: 50000,
+        balanceAfter: 50475
       });
     }
 
-    // Game B: completely separate gameId
     svc.startSession({
-      sessionId: 'sess-b1',
-      gameId: 'GAME-B',
-      gameName: 'Game Beta',
-      bankroll: 1000,
-      baseBet: 10,
-      theoreticalRtp: 0.94
+      sessionId: 'tbl-b-1',
+      tableId: 'TABLE-B',
+      tableName: 'Baccarat B',
+      shoeId: 'shoe-b1',
+      bankroll: 10000,
+      baseBet: 100
     });
 
-    // Rejects ingesting a GAME-A spin into GAME-B session
+    // Rejects cross-table hand ingestion
     assert.throws(
       () =>
-        svc.ingestSpin({
-          sessionId: 'sess-b1',
-          gameId: 'GAME-A',
-          spinIndex: 0,
-          betAmount: 10,
-          winAmount: 0,
-          balanceBefore: 1000,
-          balanceAfter: 990
+        svc.ingestHand({
+          sessionId: 'tbl-b-1',
+          tableId: 'TABLE-A',
+          handIndex: 0,
+          outcome: 'P'
         }),
       ValidationError
     );
 
-    svc.logPreOutcomePrediction('sess-b1', { spinIndex: 0 });
-    const resB = svc.ingestSpin({
-      sessionId: 'sess-b1',
-      gameId: 'GAME-B',
-      spinIndex: 0,
-      betAmount: 10,
+    svc.logPreOutcomePrediction('tbl-b-1', { handIndex: 0 });
+    const resB = svc.ingestHand({
+      sessionId: 'tbl-b-1',
+      tableId: 'TABLE-B',
+      shoeId: 'shoe-b1',
+      handIndex: 0,
+      outcome: 'P',
+      betSide: 'B',
+      betAmount: 100,
       winAmount: 0,
-      balanceBefore: 1000,
-      balanceAfter: 990,
-      scatterCount: 0
+      balanceBefore: 10000,
+      balanceAfter: 9900
     });
 
-    // Verify zero contamination from GAME-A
-    assert.equal(resB.analysis.session.gameId, 'GAME-B');
-    assert.equal(resB.analysis.sessionHistory.crossSessionComparison.priorSessionsCount, 0);
-    assert.equal(resB.analysis.probability.bySymbol.Scatter.empirical.probability, 0);
+    assert.equal(resB.analysis.session.tableId, 'TABLE-B');
+    assert.equal(resB.analysis.sessionHistory.priorSessionsCount, 0);
+    assert.equal(resB.analysis.shoeProbability.empiricalTableHistory.historicalHands, 1);
     assert.equal(resB.analysis.calibration.evaluatedCount, 1);
-    assert.equal(resB.analysis.calibration.gameId, 'GAME-B');
-    assert.equal(resB.analysis.recommendation.dataAdequacy, 'INSUFFICIENT');
+    assert.equal(resB.analysis.calibration.tableId, 'TABLE-B');
 
-    const profileA = svc.getGameProfile('GAME-A');
-    const profileB = svc.getGameProfile('GAME-B');
-    assert.equal(profileA.totalSpins, 25);
-    assert.equal(profileA.observedRtp, 5);
-    assert.equal(profileB.totalSpins, 1);
-    assert.equal(profileB.observedRtp, 0);
+    const profileA = svc.getTableProfile('TABLE-A');
+    const profileB = svc.getTableProfile('TABLE-B');
+    assert.equal(profileA.totalHands, 15);
+    assert.equal(profileA.totalBanker, 15);
+    assert.equal(profileB.totalHands, 1);
+    assert.equal(profileB.totalPlayer, 1);
 
     svc.close();
   });
 
-  it('persists to disk SQLite and exports valid JSONL', () => {
-    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'slot-core-test-'));
-    const dbPath = path.join(tmpDir, 'intel.sqlite');
+  it('persists to disk SQLite, exports valid JSONL, and supports arbitrary universal-baccarat tables', () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'baccarat-core-test-'));
+    const dbPath = path.join(tmpDir, 'baccarat.sqlite');
     const jsonlPath = path.join(tmpDir, 'session.jsonl');
 
     try {
-      const svc1 = new SlotIntelligenceService({ dbPath });
-      svc1.startSession({
-        sessionId: 'persist-1',
-        gameId: 'JILI-SuperAce',
-        gameName: 'Super Ace',
-        provider: 'JILI',
-        bankroll: 1000,
-        baseBet: 10
-      });
+      const svc1 = new BaccaratIntelligenceService({ dbPath });
+      const res = svc1.ingestHand(
+        {
+          sessionId: 'uni-bac-1',
+          tableId: 'universal-baccarat',
+          tableName: 'Bàn Baccarat Tự Động',
+          handIndex: 0,
+          outcome: 'B',
+          betSide: 'B',
+          betAmount: 100,
+          winAmount: 195,
+          balanceBefore: 10000,
+          balanceAfter: 10095,
+          cardsObserved: [1, 8, 2, 4]
+        },
+        { autoCreateSession: true }
+      );
 
-      svc1.ingestSpin({
-        sessionId: 'persist-1',
-        gameId: 'JILI-SuperAce',
-        spinIndex: 0,
-        betAmount: 10,
-        winAmount: 30,
-        balanceBefore: 1000,
-        balanceAfter: 1020,
-        scatterCount: 1
-      });
-      svc1.exportSessionJsonl('persist-1', jsonlPath);
+      assert.equal(res.analysis.shoeProbability.shoeComposition.cardCountingActive, true);
+      assert.equal(res.analysis.simpleDecision.betAction, 'ĐẶT NHÀ CÁI (B)');
+      svc1.exportSessionJsonl('uni-bac-1', jsonlPath);
       svc1.close();
 
       // Re-open from disk
-      const svc2 = new SlotIntelligenceService({ dbPath });
-      const analysis = svc2.analyzeSession('persist-1');
-      assert.equal(analysis.session.currentBankroll, 1020);
-      assert.equal(analysis.rtpVolatility.totalSpins, 1);
-      assert.equal(analysis.scatterBonus.totalScatters, 1);
+      const svc2 = new BaccaratIntelligenceService({ dbPath });
+      const analysis = svc2.analyzeSession('uni-bac-1');
+      assert.equal(analysis.session.currentBankroll, 10095);
+      assert.equal(analysis.roadmap.counts.banker, 1);
+      assert.equal(analysis.shoeProbability.shoeComposition.cardsSeenCount, 4);
       svc2.close();
 
-      const rows = SlotDatabase.readSpinsFromJsonl(jsonlPath);
+      const rows = BaccaratDatabase.readHandsFromJsonl(jsonlPath);
       assert.equal(rows.length, 1);
-      assert.equal(rows[0].winAmount, 30);
+      assert.equal(rows[0].outcome, 'B');
     } finally {
-      fs.rmSync(tmpDir, { recursive: true, force: true });
+      try {
+        fs.rmSync(tmpDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+      } catch {
+        // Windows antivirus/WAL handle release delay
+      }
     }
   });
 
-  it('persists hasBuyFeature=false and surfaces simpleDecision at top level of analyzeSession', () => {
-    const svc = new SlotIntelligenceService();
-    const started = svc.startSession({
-      sessionId: 'mw2-session',
-      gameId: 'PG-MahjongWays2',
-      gameName: 'Đường Mạt Chược 2',
-      provider: 'PG',
-      bankroll: 500000,
-      baseBet: 2000,
-      theoreticalRtp: 0.9695,
-      hasBuyFeature: false
+  it('derives running balanceBefore/balanceAfter from session bankroll when omitted (#111 regression)', () => {
+    const svc = new BaccaratIntelligenceService();
+    svc.startSession({
+      sessionId: 'omit-bal-1',
+      tableId: 'Baccarat-C07',
+      bankroll: 10000,
+      baseBet: 100
     });
 
-    assert.equal(started.session.hasBuyFeature, false);
-    assert.ok(started.analysis.simpleDecision);
-    assert.equal(started.analysis.simpleDecision.buyBonusDecision, 'GAME KHÔNG CÓ MUA HŨ');
-    assert.equal(started.analysis.simpleDecision.recommendedBetAmount, 2000);
-    assert.ok(started.analysis.simpleDecision.safeBetRange.min > 0);
-    assert.ok(started.analysis.simpleDecision.safeBetRange.max >= started.analysis.simpleDecision.safeBetRange.min);
-
-    // Stop-loss triggers DỪNG CHƠI with recommendedBetAmount === 0
-    const res = svc.ingestSpin({
-      sessionId: 'mw2-session',
-      gameId: 'PG-MahjongWays2',
-      spinIndex: 0,
-      betAmount: 2000,
-      winAmount: 0,
-      balanceBefore: 500000,
-      balanceAfter: 100000
-    });
-    assert.equal(res.analysis.recommendation.status, 'DỪNG PHIÊN');
-    assert.equal(res.analysis.simpleDecision.betAction, 'DỪNG CHƠI');
-    assert.equal(res.analysis.simpleDecision.recommendedBetAmount, 0);
-    assert.ok(Array.isArray(res.analysis.perSymbolStats));
-    assert.ok(Array.isArray(res.analysis.spinHistory));
-    assert.equal(res.analysis.spinHistory.length, 1);
-    assert.equal(res.analysis.spinHistory[0].outcomeLabel, 'KHÔNG ĂN');
-    assert.ok(res.analysis.nextSpinForecast);
-    assert.ok(res.analysis.nextSpinForecast.estimatedWinProbPct > 0);
-
-    svc.close();
-  });
-
-  it('supports Universal Any-Slot Mode (arbitrary universal-slot / slot-domain) with zero pre-registration', () => {
-    const svc = new SlotIntelligenceService();
-
-    // Start arbitrary unlisted slot game without theoreticalRtp or hasBuyFeature
-    const started = svc.startSession({
-      sessionId: 'uni-session-1',
-      gameId: 'universal-slot',
-      gameName: 'Nổ Hũ (Tự động)',
-      bankroll: 500000,
-      baseBet: 5000
-    });
-    assert.equal(started.session.gameId, 'universal-slot');
-    assert.equal(started.session.hasBuyFeature, null);
-    assert.equal(started.analysis.simpleDecision.buyBonusDecision, 'CHƯA ĐỦ DỮ LIỆU MUA HŨ');
-    assert.equal(started.analysis.recommendation.status, 'GIỮ NGUYÊN');
-
-    // Run 25 multi-spin observations with arbitrary domain gameId as well via autoCreateSession
-    let bal = 500000;
-    for (let i = 0; i < 25; i += 1) {
-      const win = i % 4 === 0 ? 15000 : i % 7 === 0 ? 5000 : 0;
-      const before = bal;
-      bal = Math.max(0, before - 5000 + win);
-      const res = svc.ingestSpin({
-        sessionId: 'uni-session-1',
-        gameId: 'universal-slot',
-        spinIndex: i,
-        betAmount: 5000,
-        winAmount: win,
-        balanceBefore: before,
-        balanceAfter: bal,
-        scatterCount: i === 12 ? 2 : 0,
-        symbolsDetected: {
-          'IMG-Vàng': i % 2 === 0 ? 3 : 1,
-          'IMG-Đỏ': i % 3 === 0 ? 2 : 0
-        },
-        source: 'vision'
+    // 10 hands matching #111 repro: 6 Banker wins (+95 each = +570), 3 losses (-100 each = -300), 1 Tie (0) => 10270
+    const seq = ['B', 'B', 'P', 'B', 'T', 'B', 'P', 'B', 'P', 'B'];
+    let lastRes = null;
+    for (let i = 0; i < seq.length; i += 1) {
+      const outcome = seq[i];
+      const winAmount = outcome === 'B' ? 195 : outcome === 'T' ? 100 : 0;
+      lastRes = svc.ingestHand({
+        sessionId: 'omit-bal-1',
+        tableId: 'Baccarat-C07',
+        handIndex: i,
+        outcome,
+        betSide: 'B',
+        betAmount: 100,
+        winAmount
+        // Intentionally omit balanceBefore and balanceAfter
       });
-
-      assert.ok(res.analysis.simpleDecision);
-      assert.equal(res.analysis.simpleDecision.buyBonusDecision, 'CHƯA ĐỦ DỮ LIỆU MUA HŨ');
-      assert.ok(['NÂNG TIỀN', 'GIẢM TIỀN', 'GIỮ NGUYÊN', 'DỪNG CHƠI'].includes(res.analysis.simpleDecision.betAction));
-      assert.ok(res.analysis.simpleDecision.safeBetRange.min > 0);
-      assert.ok(Array.isArray(res.analysis.perSymbolStats));
-      assert.ok(Array.isArray(res.analysis.spinHistory));
-      assert.ok(res.analysis.nextSpinForecast);
     }
 
-    const finalAnalysis = svc.analyzeSession('uni-session-1');
-    assert.equal(finalAnalysis.rtpVolatility.totalSpins, 25);
-    assert.equal(finalAnalysis.spinHistory.length, 25);
-    assert.ok(finalAnalysis.perSymbolStatsMap['IMG-Vàng']);
-    assert.ok(finalAnalysis.perSymbolStatsMap['IMG-Đỏ']);
-    assert.ok(finalAnalysis.nextSpinForecast.estimatedWinProbPct > 0);
-    assert.ok(!Number.isNaN(finalAnalysis.recommendation.confidence));
-
-    // Also verify instant auto-create on arbitrary slot-<domain> gameId
-    const domainRes = svc.ingestSpin(
-      {
-        sessionId: 'domain-sess-1',
-        gameId: 'slot-demo.example.com',
-        gameName: 'Slot Demo',
-        spinIndex: 0,
-        betAmount: 1000,
-        winAmount: 3000,
-        balanceBefore: 100000,
-        balanceAfter: 102000,
-        symbolsDetected: { 'IMG-Ngọc': 2 }
-      },
-      { autoCreateSession: true }
-    );
-    assert.equal(domainRes.session.gameId, 'slot-demo.example.com');
-    assert.equal(domainRes.analysis.simpleDecision.buyBonusDecision, 'CHƯA ĐỦ DỮ LIỆU MUA HŨ');
-    assert.equal(domainRes.analysis.spinHistory[0].outcomeLabel, 'ĂN');
-
+    assert.equal(lastRes.session.currentBankroll, 10270);
+    assert.equal(lastRes.analysis.recommendation.status, 'ĐẶT NHÀ CÁI (BANKER)');
+    assert.equal(lastRes.analysis.simpleDecision.betAction, 'ĐẶT NHÀ CÁI (B)');
+    assert.equal(lastRes.analysis.simpleDecision.recommendedBetAmount, 100);
     svc.close();
   });
 });

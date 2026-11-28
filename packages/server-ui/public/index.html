@@ -5,12 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="apple-mobile-web-app-title" content="Slot Intel" />
+  <meta name="apple-mobile-web-app-title" content="Baccarat Intel" />
   <meta name="theme-color" content="#070b12" />
   <link rel="icon" type="image/png" href="/logo.png" />
   <link rel="apple-touch-icon" href="/logo.png" />
   <link rel="manifest" href="/manifest.webmanifest" />
-  <title>Slot Intel — Trợ Lý Quyết Định &amp; Quan Sát Trực Tiếp</title>
+  <title>Baccarat Intel — Trợ Lý Quyết Định &amp; Quan Sát Bàn Baccarat</title>
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
@@ -19,18 +19,18 @@
     <header class="topbar">
       <div class="brand-block">
         <div class="brand-mark brand-badge">
-          <img src="/logo.png" alt="Slot Intel Logo" class="brand-logo" />
+          <img src="/logo.png" alt="Baccarat Intel Logo" class="brand-logo" />
         </div>
         <div>
-          <h1>SLOT INTEL <span class="badge-live">REAL-TIME</span></h1>
-          <p class="subtitle">Trợ lý quản trị vốn &amp; quan sát xác suất trực tiếp</p>
+          <h1>BACCARAT INTEL <span class="badge-live">REAL-TIME</span></h1>
+          <p class="subtitle">Trợ lý phân tích EV 8 bộ bài, Bảng cầu &amp; Quản trị vốn thời gian thực</p>
         </div>
       </div>
 
       <div class="topbar-controls">
-        <div class="pill pill-guard" title="Hệ thống chỉ quan sát, không tự động đặt cược và không can thiệp RNG">
+        <div class="pill pill-guard" title="Hệ thống chỉ quan sát, không tự động đặt cược và không can thiệp chia bài">
           <span class="dot dot-cyan"></span>
-          <span>Chỉ quan sát • Không hack RNG • Không tự đặt cược</span>
+          <span>Chỉ quan sát • Không gấp thếp Martingale • Không tự đặt cược</span>
         </div>
 
         <div id="sseStatusBadge" class="pill pill-status status-connecting">
@@ -39,9 +39,9 @@
         </div>
 
         <div class="session-picker">
-          <a href="/sample-slot.html" target="_blank" rel="noopener" class="btn btn-outline">Mở Game Mẫu để Test</a>
-          <label for="sessionSelect" class="sr-only">Chọn phiên chơi</label>
-          <select id="sessionSelect" aria-label="Chọn phiên chơi">
+          <a href="/sample-baccarat.html" target="_blank" rel="noopener" class="btn btn-outline">Mở Bàn Baccarat Mẫu để Test</a>
+          <label for="sessionSelect" class="sr-only">Chọn phiên bàn</label>
+          <select id="sessionSelect" aria-label="Chọn phiên bàn">
             <option value="">-- Chưa có phiên --</option>
           </select>
           <button id="btnNewSessionModal" class="btn btn-primary" type="button">+ Phiên mới</button>
@@ -54,52 +54,52 @@
       <div class="hero-header">
         <div>
           <h2 id="headingQuickHero">QUYẾT ĐỊNH NHANH CHO BẠN</h2>
-          <p class="muted-text">Cập nhật tự động theo từng vòng quay &amp; số dư hiện tại</p>
+          <p class="muted-text">Phân tích theo EV 8 bộ bài, độ lệch bài đã ra (EOR) &amp; giới hạn an toàn vốn</p>
         </div>
         <div class="hero-meta">
-          <span id="heroSessionTag" class="tag tag-muted">Chưa có phiên</span>
+          <span id="heroSessionTag" class="tag tag-muted">Chưa có bàn</span>
           <span id="heroBankrollTag" class="tag">Số dư: —</span>
         </div>
       </div>
 
       <div class="quick-cards-grid">
-        <!-- Card 1: Nâng / Giảm / Giữ / Dừng -->
+        <!-- Card 1: Đặt Nhà Cái / Nhà Con / Đứng ngoài -->
         <article id="quickActionCard" class="quick-card q-hold">
-          <span class="q-eyebrow">1. Nâng / Giảm / Giữ / Dừng?</span>
-          <div id="quickBetAction" class="q-badge">GIỮ NGUYÊN</div>
+          <span class="q-eyebrow">1. Đặt Nhà Cái / Nhà Con / Đứng ngoài?</span>
+          <div id="quickBetAction" class="q-badge">TẠM DỪNG / QUAN SÁT</div>
           <p id="quickPlainReason" class="q-reason">
-            Mở cửa sổ Web Game — AI tự động tìm cửa sổ, đọc số dư/cược/thắng và tính mức cược an toàn cho bạn.
+            Mở bàn Baccarat trực tiếp — AI tự tìm cửa sổ, đọc Bảng Cầu / Số dư / B-P-T và tính EV an toàn cho bạn.
           </p>
         </article>
 
-        <!-- Card 2: Quay bao nhiêu tiền / vòng -->
+        <!-- Card 2: Đặt bao nhiêu tiền / ván -->
         <article class="quick-card q-bet">
-          <span class="q-eyebrow">2. Quay bao nhiêu tiền / vòng?</span>
+          <span class="q-eyebrow">2. Đặt bao nhiêu tiền / ván?</span>
           <div id="quickBetAmount" class="q-big-num mono">—</div>
           <div class="q-sub-row">
-            <span>Khoảng an toàn theo vốn:</span>
+            <span>Khoảng an toàn theo vốn (≤ 2%):</span>
             <strong id="quickSafeRange" class="mono">—</strong>
           </div>
         </article>
 
-        <!-- Card 3: Mua hay Không mua Hũ -->
-        <article id="quickBuyCard" class="quick-card q-buy">
-          <span class="q-eyebrow">3. Mua hay Không mua Hũ (Buy Bonus)?</span>
-          <div id="quickBuyVerdict" class="q-badge q-badge-warn">CHƯA ĐỦ DỮ LIỆU</div>
+        <!-- Card 3: So sánh EV & Cảnh báo Hòa -->
+        <article id="quickEvCard" class="quick-card q-buy">
+          <span class="q-eyebrow">3. So sánh EV &amp; Cảnh báo Hòa (Tie -14.36%)</span>
+          <div id="quickEvVerdict" class="q-badge q-badge-warn">BANKER 1.06% • TRÁNH HÒA</div>
           <div class="q-sub-row">
-            <span>Giá mua an toàn tối đa:</span>
-            <strong id="quickMaxBuyPrice" class="mono">—</strong>
+            <span>Lợi thế nhà cái (House Edge):</span>
+            <strong id="quickEvSummary" class="mono">B 1.06% | P 1.24% | T 14.36%</strong>
           </div>
         </article>
       </div>
     </section>
 
-    <!-- 2. Auto-Watch Web Game Status Bar & Browser Screen Capture -->
+    <!-- 2. Auto-Watch Baccarat Table & Browser Capture -->
     <section class="panel live-capture-panel" aria-labelledby="headingLiveCapture">
       <div class="panel-header">
         <div>
-          <h2 id="headingLiveCapture">Tự động đọc Web Game thời gian thực</h2>
-          <p id="watcherStatusSubtitle" class="muted-text">Đang tự động quét cửa sổ Web Game...</p>
+          <h2 id="headingLiveCapture">Tự động đọc Bàn Baccarat thời gian thực</h2>
+          <p id="watcherStatusSubtitle" class="muted-text">Đang tự động quét cửa sổ Bàn Baccarat...</p>
         </div>
         <div class="panel-meta">
           <span id="watcherStatusBadge" class="tag tag-warn">Đang quét cửa sổ...</span>
@@ -110,7 +110,7 @@
       </div>
 
       <div class="live-capture-grid">
-        <!-- Windows Auto-Watcher Control & Live OCR Readout -->
+        <!-- Windows Auto-Watcher Control & Live Baccarat OCR Readout -->
         <div class="autowatch-box">
           <div class="autowatch-header">
             <div class="autowatch-controls">
@@ -126,30 +126,18 @@
 
           <div class="capture-options">
             <label>
-              Cửa sổ Web Game phát hiện
+              Cửa sổ Bàn Baccarat phát hiện
               <select id="watcherWindowSelect">
-                <option value="">Tự động chọn cửa sổ game tốt nhất</option>
+                <option value="">Tự động chọn bàn Baccarat tốt nhất</option>
               </select>
             </label>
             <label>
-              Chế độ nhận diện Game (Tùy chọn)
+              Loại bàn Baccarat (Tùy chọn)
               <select id="liveGameHint">
-                <option value="auto">Tự động mọi game Nổ Hũ (Universal)</option>
-                <option value="universal-slot">Nổ Hũ Chung (Universal Slot)</option>
-                <option value="PG-MahjongWays2">Đường Mạt Chược 2 (PG Mahjong Ways 2)</option>
-                <option value="PG-MahjongWays1">Đường Mạt Chược 1 (PG Mahjong Ways 1)</option>
-                <option value="PP-Gates">Gates of Olympus (Pragmatic)</option>
-                <option value="PP-SweetBonanza">Sweet Bonanza (Pragmatic)</option>
-                <option value="PP-StarlightPrincess">Starlight Princess (Pragmatic)</option>
-                <option value="PP-SugarRush">Sugar Rush (Pragmatic)</option>
-                <option value="JILI-SuperAce">Super Ace (JILI)</option>
-                <option value="JILI-BoxingKing">Boxing King (JILI)</option>
-                <option value="PG-FortuneTiger">Fortune Tiger (PG Soft)</option>
-                <option value="PG-FortuneOx">Fortune Ox (PG Soft)</option>
-                <option value="PG-FortuneRabbit">Fortune Rabbit (PG Soft)</option>
-                <option value="PG-WildBandito">Wild Bandito (PG Soft)</option>
-                <option value="PG-TreasuresOfAztec">Kho Báu Aztec (PG Soft)</option>
-                <option value="classic-fortune-5x3">Classic Fortune 5x3 (Demo)</option>
+                <option value="auto">Tự động mọi bàn Baccarat (Universal)</option>
+                <option value="universal-baccarat">Baccarat Chuẩn (5% Hoa hồng B)</option>
+                <option value="baccarat-c07">Baccarat C07 / Sexy / Evolution</option>
+                <option value="baccarat-super6">Super 6 / Không hoa hồng</option>
               </select>
             </label>
           </div>
@@ -160,21 +148,21 @@
               <strong id="ocrReadBalance" class="mono">—</strong>
             </div>
             <div class="ocr-cell">
-              <span>Cược/vòng</span>
-              <strong id="ocrReadBet" class="mono">—</strong>
+              <span>Cược / Tổng ván</span>
+              <strong id="ocrReadBetTotal" class="mono">—</strong>
             </div>
             <div class="ocr-cell">
-              <span>Thắng</span>
-              <strong id="ocrReadWin" class="mono">—</strong>
+              <span>Tỉ số B / P / T</span>
+              <strong id="ocrReadBpt" class="mono">0 / 0 / 0</strong>
             </div>
             <div class="ocr-cell">
-              <span>Trạng thái quay</span>
-              <strong id="ocrReadSpinState" class="mono">IDLE</strong>
+              <span>Trạng thái ván</span>
+              <strong id="ocrReadHandState" class="mono">IDLE</strong>
             </div>
           </div>
 
           <div id="watcherHeartbeatInfo" class="muted-text mono">
-            Tự động chụp &amp; OCR nền mỗi ~800ms • Tự tạo phiên và tự ghi nhận từng vòng quay khi ổn định
+            Tự động chụp, quét Bảng Cầu &amp; OCR mỗi ~800ms • Tự tạo phiên và tự ghi nhận từng ván khi kết thúc
           </div>
           <div id="lanAccessBar" class="lan-access-bar">
             <span class="muted-text">Mở trên iPhone Safari (Wi-Fi / Hotspot LAN):</span>
@@ -182,12 +170,12 @@
           </div>
         </div>
 
-        <!-- Alternative Browser Tab Capture + 3-Step Mechanism Explainer -->
+        <!-- Browser Tab Capture + 3-Step Mechanism Explainer -->
         <div class="quicklog-and-explainer">
           <div class="capture-box">
             <div class="capture-controls">
               <button id="btnStartScreenShare" type="button" class="btn btn-outline">
-                Chọn tab/cửa sổ game để AI đọc trực tiếp (Browser)
+                Chọn tab/cửa sổ bàn Baccarat để AI đọc trực tiếp
               </button>
               <button id="btnStopScreenShare" type="button" class="btn btn-secondary" disabled>
                 Dừng chia sẻ tab
@@ -201,23 +189,23 @@
             <div class="preview-wrap preview-compact">
               <video id="liveScreenVideo" class="live-video" muted autoplay playsinline></video>
               <div id="liveVideoPlaceholder" class="video-placeholder">
-                Tùy chọn dự phòng qua trình duyệt: nhấn nút trên để chia sẻ trực tiếp tab web game nếu muốn xem trước khung hình ngay tại đây.
+                Tùy chọn qua trình duyệt: chọn tab đang mở bàn Baccarat (hoặc Bàn Mẫu) để AI tự quét Bead Plate, Big Road và số dư mỗi 700ms.
               </div>
             </div>
-            <div id="liveCaptureInfo" class="muted-text mono">Tốc độ lấy mẫu tab: 700ms/khung • Tự gộp nhịp nổ liên hoàn (tumble/cascade)</div>
+            <div id="liveCaptureInfo" class="muted-text mono">Tốc độ lấy mẫu tab: 700ms/khung • Tự phát hiện ván mới từ Total &amp; Bảng Cầu</div>
           </div>
 
           <div class="explainer-box" aria-labelledby="headingExplainer">
             <h3 id="headingExplainer">Cơ chế hoạt động (3 bước)</h3>
             <ol class="steps-3">
               <li>
-                <strong>Bước 1 — Tự động quan sát:</strong> Chỉ cần mở web game — hệ thống tự tìm cửa sổ, tự đọc số dư/cược/thắng và tự ghi dữ liệu (tuyệt đối không can thiệp RNG hay tự đặt cược).
+                <strong>Bước 1 — Tự động quan sát Bảng Cầu &amp; HUD:</strong> Mở bàn Baccarat — AI tự đọc Bead Plate, Big Road, B/P/T, số dư &amp; lá bài lộ diện (không can thiệp chia bài, không tự đặt cược).
               </li>
               <li>
-                <strong>Bước 2 — Phân tích xác suất &amp; rủi ro:</strong> Tính RTP thực tế, biến động vốn, tỷ lệ Scatter, kiểm định giả thuyết độc lập RNG và ghi nhận dự đoán trước kết quả.
+                <strong>Bước 2 — Tính xác suất 8 bộ bài &amp; Kiểm định cầu:</strong> Tính xác suất chuẩn (45.86% B / 44.62% P / 9.52% T) + độ lệch bài (EOR nếu thấy lá bài) và kiểm định Runs/Chi-Square đối với cầu bệt/1-1.
               </li>
               <li>
-                <strong>Bước 3 — Đưa quyết định an toàn:</strong> Đề xuất <em>Nâng / Giảm / Giữ / Dừng</em>, mức tiền cược an toàn (0.5%–1.5% vốn) và có nên Mua Hũ hay không.
+                <strong>Bước 3 — Quản trị vốn chống cháy tài khoản:</strong> Khuyến nghị cửa có EV tốt nhất, mức cược ≤ 2% vốn, nghiêm cấm gấp thếp Martingale và cảnh báo tránh cửa Hòa (-14.36% EV).
               </li>
             </ol>
           </div>
@@ -225,84 +213,148 @@
       </div>
     </section>
 
-    <!-- 2b. Dự đoán lượt tiếp theo, Tỉ lệ ăn hình ảnh & Lịch sử từng vòng quay -->
-    <section class="insights-grid" aria-label="Phân tích vòng quay và hình ảnh trực tiếp">
-      <!-- Dự đoán lượt tiếp theo -->
+    <!-- 3. Bảng Cầu Trực Quan, Dự đoán ván tới & Lịch sử từng ván -->
+    <section class="insights-grid" aria-label="Bảng cầu Baccarat, dự đoán và lịch sử ván">
+      <!-- Bảng Cầu Trực Quan -->
+      <article id="roadmapPanel" class="panel roadmap-panel" aria-labelledby="headingRoadmap">
+        <div class="panel-header">
+          <h2 id="headingRoadmap">Bảng Cầu Trực Quan (Bead Plate, Big Road &amp; 3 Đường Phụ)</h2>
+          <span id="roadmapPatternBadge" class="tag tag-muted">Chưa có cầu</span>
+        </div>
+
+        <div class="roads-display-grid">
+          <div class="road-box">
+            <div class="road-box-head">
+              <span>Bead Plate (Bảng hạt 6 hàng)</span>
+              <span id="beadSummaryCount" class="mono muted-text">0 ván</span>
+            </div>
+            <div id="dashBeadPlate" class="dash-road-grid"></div>
+          </div>
+
+          <div class="road-box">
+            <div class="road-box-head">
+              <span>Big Road (Cầu chính • Đỏ B / Xanh P / Gạch T)</span>
+              <span id="bigRoadStreakInfo" class="mono muted-text">Bệt hiện tại: —</span>
+            </div>
+            <div id="dashBigRoad" class="dash-road-grid"></div>
+          </div>
+        </div>
+
+        <div class="derived-roads-strip">
+          <div class="derived-box">
+            <span class="derived-label">Big Eye Boy (Đường mắt to)</span>
+            <div id="derivedBigEye" class="derived-dots"></div>
+          </div>
+          <div class="derived-box">
+            <span class="derived-label">Small Road (Đường nhỏ)</span>
+            <div id="derivedSmall" class="derived-dots"></div>
+          </div>
+          <div class="derived-box">
+            <span class="derived-label">Cockroach Pig (Đường gián)</span>
+            <div id="derivedCockroach" class="derived-dots"></div>
+          </div>
+        </div>
+
+        <div class="roadmap-stats-bar">
+          <span id="roadmapMetricsText" class="mono muted-text">Tỉ lệ nhảy (Chop): — • Cầu 2-2: —</span>
+          <span id="roadmapHonestyWarning" class="tag tag-warn">Cầu chỉ mang tính mô tả: bẻ cầu / theo bệt không đảm bảo trúng</span>
+        </div>
+      </article>
+
+      <!-- Dự đoán xác suất ván tới -->
       <article id="forecastPanel" class="panel forecast-panel" aria-labelledby="headingForecast">
         <div class="panel-header">
-          <h2 id="headingForecast">Dự đoán lượt tiếp theo</h2>
+          <h2 id="headingForecast">Dự đoán xác suất ván tới</h2>
           <span id="forecastCalibrationTag" class="tag tag-muted">Brier: —</span>
         </div>
 
-        <div class="forecast-kpis">
+        <div class="forecast-kpis-3">
           <div class="forecast-stat">
-            <span class="kpi-label">Xác suất ăn lượt tới (ước lượng)</span>
-            <strong id="forecastWinProb" class="kpi-value mono">—</strong>
-            <span id="forecastWinBand" class="kpi-sub mono">Khoảng bất định: —</span>
+            <span class="kpi-label side-B-label">Nhà Cái (Banker)</span>
+            <strong id="forecastBankerProb" class="kpi-value mono">45.86%</strong>
+            <span id="forecastBankerEv" class="kpi-sub mono">EV: -1.06%</span>
           </div>
           <div class="forecast-stat">
-            <span class="kpi-label">Xác suất có Scatter</span>
-            <strong id="forecastScatterProb" class="kpi-value mono">—</strong>
-            <span id="forecastExpectedMult" class="kpi-sub mono">Hệ số thưởng TB: —</span>
+            <span class="kpi-label side-P-label">Nhà Con (Player)</span>
+            <strong id="forecastPlayerProb" class="kpi-value mono">44.62%</strong>
+            <span id="forecastPlayerEv" class="kpi-sub mono">EV: -1.24%</span>
+          </div>
+          <div class="forecast-stat">
+            <span class="kpi-label side-T-label">Hòa (Tie)</span>
+            <strong id="forecastTieProb" class="kpi-value mono">9.52%</strong>
+            <span id="forecastTieEv" class="kpi-sub mono">EV: -14.36%</span>
           </div>
         </div>
 
         <div class="forecast-note-box">
-          <span class="tag tag-warn">Ước lượng thực nghiệm • RNG độc lập</span>
+          <div class="eor-row">
+            <span id="forecastEorBadge" class="tag tag-muted">Đếm bài EOR: Chưa thấy lá bài</span>
+            <span id="forecastMostLikely" class="tag">Xu hướng: Nhà Cái (B)</span>
+          </div>
           <p id="forecastUncertaintyNote" class="muted-text">
-            Hệ thống tính xác suất hậu nghiệm Beta-Binomial từ dữ liệu đã quan sát; mỗi vòng quay RNG độc lập nên không có dự đoán chắc chắn.
+            Chuẩn 8 bộ bài: Banker có lợi thế cao hơn Player, còn Tie lỗ kỳ vọng -14.36%. Khi chỉ thấy lịch sử B/P/T mà chưa đọc được từng lá bài, AI không thể dự đoán vượt chuẩn toán học.
           </p>
         </div>
+
+        <div id="geminiAdvisorBox" class="gemini-box">
+          <div class="gemini-head">
+            <span id="geminiStatusTag" class="tag tag-muted">Gemini: chưa gọi</span>
+            <span id="geminiSideTag" class="tag">Cửa Gemini: —</span>
+          </div>
+          <p id="geminiPatternRead" class="gemini-pattern">Đọc cầu: chờ lịch sử Bead Plate / Big Road.</p>
+          <p id="geminiReasonText" class="muted-text">
+            Gemini hỗ trợ đọc bảng cầu; quyết định chính vẫn theo EV 8 bộ bài. Không đảm bảo trúng ván tiếp theo.
+          </p>
+          <div class="gemini-controls">
+            <label class="gemini-control-field">
+              <span>Model Gemini</span>
+              <select id="geminiModelSelect">
+                <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (Nhanh mặc định)</option>
+                <option value="gemini-flash-lite-latest">gemini-flash-lite-latest</option>
+                <option value="gemini-3.6-flash">gemini-3.6-flash</option>
+                <option value="gemini-3-flash-preview">gemini-3-flash-preview</option>
+              </select>
+            </label>
+            <label class="gemini-control-field">
+              <span>API Key (tạm thời trong RAM)</span>
+              <input
+                id="geminiApiKeyInput"
+                type="password"
+                autocomplete="off"
+                placeholder="Dán key để cập nhật runtime..."
+              />
+            </label>
+            <div class="gemini-control-actions">
+              <button id="btnSaveGemini" class="btn btn-sm" type="button">Lưu &amp; Đổi Model</button>
+              <button id="btnTestGemini" class="btn btn-sm btn-ghost" type="button">Thử Gemini</button>
+            </div>
+            <span id="geminiTestResult" class="gemini-test-result muted-text"></span>
+          </div>
+        </div>
       </article>
 
-      <!-- Tỉ lệ ăn của từng hình ảnh trong game -->
-      <article id="symbolWinRatesPanel" class="panel symbol-winrates-panel" aria-labelledby="headingSymbolWinRates">
+      <!-- Lịch sử từng ván -->
+      <article id="handHistoryPanel" class="panel spin-history-panel" aria-labelledby="headingHandHistory">
         <div class="panel-header">
-          <h2 id="headingSymbolWinRates">Tỉ lệ ăn của từng hình ảnh trong game</h2>
-          <span id="symbolWinRatesCount" class="tag tag-muted">0 hình ảnh</span>
+          <h2 id="headingHandHistory">Lịch sử từng ván Baccarat</h2>
+          <span id="handHistoryCount" class="tag tag-muted">0 ván gần nhất</span>
         </div>
         <div class="table-wrap table-scroll-sm">
           <table class="data-table">
             <thead>
               <tr>
-                <th>Hình ảnh</th>
-                <th class="num">Số lần ra</th>
-                <th class="num">Tỉ lệ xuất hiện</th>
-                <th class="num">Tỉ lệ ăn khi có hình</th>
-                <th class="num">Thắng TB khi có hình</th>
-                <th class="num">Lãi/Lỗ TB</th>
-              </tr>
-            </thead>
-            <tbody id="symbolWinRatesBody">
-              <tr>
-                <td colspan="6" class="empty-cell">Chưa có dữ liệu hình ảnh từng vòng quay.</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </article>
-
-      <!-- Lịch sử từng vòng quay -->
-      <article id="spinHistoryPanel" class="panel spin-history-panel" aria-labelledby="headingSpinHistory">
-        <div class="panel-header">
-          <h2 id="headingSpinHistory">Lịch sử từng vòng quay</h2>
-          <span id="spinHistoryCount" class="tag tag-muted">0 vòng gần nhất</span>
-        </div>
-        <div class="table-wrap table-scroll-sm">
-          <table class="data-table">
-            <thead>
-              <tr>
-                <th class="num">Vòng</th>
-                <th class="num">Cược bao nhiêu</th>
-                <th>Kết quả</th>
+                <th class="num">Ván</th>
+                <th>Kết quả (B/P/T)</th>
+                <th>Bạn đặt</th>
+                <th class="num">Cược</th>
                 <th class="num">Thắng</th>
-                <th class="num">Lãi/Lỗ vòng</th>
-                <th>Các hình nổi bật</th>
+                <th class="num">Lãi/Lỗ ván</th>
+                <th>Điểm / Sự kiện</th>
               </tr>
             </thead>
-            <tbody id="spinHistoryBody">
+            <tbody id="handHistoryBody">
               <tr>
-                <td colspan="6" class="empty-cell">Chưa có vòng quay nào được ghi nhận.</td>
+                <td colspan="7" class="empty-cell">Chưa có ván Baccarat nào được ghi nhận.</td>
               </tr>
             </tbody>
           </table>
@@ -310,10 +362,10 @@
       </article>
     </section>
 
-    <!-- 3. Expandable Deep Telemetry & Backtest Section -->
+    <!-- 4. Expandable Deep Telemetry & Backtest Section -->
     <details class="deep-section" id="deepTelemetrySection">
       <summary class="deep-summary">
-        <span>Phân tích chuyên sâu &amp; Kiểm định (Bảng biểu tượng, Kiểm định Scatter "Sắp nổ", Biểu đồ &amp; Backtest)</span>
+        <span>Phân tích chuyên sâu &amp; Kiểm định (Thông tin phiên, Thống kê 8 bộ bài, Biểu đồ, Backtest &amp; Replay)</span>
         <span class="tag tag-muted">Bấm để mở / thu gọn</span>
       </summary>
 
@@ -321,24 +373,24 @@
         <!-- Thông tin phiên chơi -->
         <section class="panel session-panel" aria-labelledby="headingSession">
           <div class="panel-header">
-            <h2 id="headingSession">Thông tin phiên chơi</h2>
+            <h2 id="headingSession">Thông tin phiên bàn Baccarat</h2>
           </div>
 
           <div class="kpi-grid">
             <div class="kpi-card">
-              <span class="kpi-label">Trò chơi</span>
-              <strong id="kpiGameName" class="kpi-value kpi-sm">—</strong>
-              <span id="kpiGameSub" class="kpi-sub">ID: —</span>
+              <span class="kpi-label">Bàn chơi</span>
+              <strong id="kpiTableName" class="kpi-value kpi-sm">—</strong>
+              <span id="kpiTableSub" class="kpi-sub">ID: —</span>
             </div>
             <div class="kpi-card">
               <span class="kpi-label">Bắt đầu lúc</span>
               <strong id="kpiStartedAt" class="kpi-value kpi-sm">—</strong>
-              <span id="kpiDuration" class="kpi-sub">Trạng thái: Chờ dữ liệu</span>
+              <span id="kpiShoeId" class="kpi-sub">Hộp bài: —</span>
             </div>
             <div class="kpi-card">
-              <span class="kpi-label">Tổng vòng quay</span>
-              <strong id="kpiTotalSpins" class="kpi-value mono">0</strong>
-              <span id="kpiHitRate" class="kpi-sub">Tỷ lệ trúng: —</span>
+              <span class="kpi-label">Tổng số ván</span>
+              <strong id="kpiTotalHands" class="kpi-value mono">0</strong>
+              <span id="kpiBptSplit" class="kpi-sub">B: 0 • P: 0 • T: 0</span>
             </div>
             <div class="kpi-card">
               <span class="kpi-label">Tổng tiền cược</span>
@@ -355,25 +407,13 @@
               <strong id="kpiBalances" class="kpi-value mono">0 / 0</strong>
               <span id="kpiDrawdown" class="kpi-sub">Sụt giảm tối đa: 0%</span>
             </div>
-            <div class="kpi-card kpi-wide">
-              <span class="kpi-label">RTP quan sát vs RTP lý thuyết</span>
-              <div class="rtp-compare">
-                <strong id="kpiRtp" class="kpi-value mono">— vs —</strong>
-                <span id="kpiRtpBadge" class="tag tag-muted">Chưa đủ mẫu</span>
-              </div>
-              <div class="rtp-bar-track" aria-hidden="true">
-                <div id="rtpTheoreticalMarker" class="rtp-marker" style="left: 96%"></div>
-                <div id="rtpObservedFill" class="rtp-fill" style="width: 0%"></div>
-              </div>
-              <span id="kpiRtpNote" class="kpi-sub">Sai số chuẩn (SE): —</span>
-            </div>
           </div>
         </section>
 
         <!-- Bảng phân tích quyết định chi tiết -->
         <section class="panel decision-panel" aria-labelledby="headingDecision">
           <div class="panel-header">
-            <h2 id="headingDecision">Bảng phân tích quyết định AI</h2>
+            <h2 id="headingDecision">Bảng phân tích quyết định &amp; Rủi ro AI</h2>
             <span id="decisionTimestamp" class="tag tag-muted">—</span>
           </div>
 
@@ -381,7 +421,7 @@
             <div class="decision-status-row">
               <div>
                 <span class="decision-eyebrow">Trạng thái khuyến nghị</span>
-                <div id="decisionStatus" class="decision-badge">GIỮ NGUYÊN</div>
+                <div id="decisionStatus" class="decision-badge">TẠM DỪNG / QUAN SÁT</div>
               </div>
               <div class="bet-compare">
                 <div>
@@ -397,12 +437,12 @@
             </div>
 
             <p id="decisionReason" class="decision-reason">
-              Đang chờ dữ liệu vòng quay để phân tích thống kê và mức độ rủi ro.
+              Đang chờ dữ liệu bàn Baccarat để đánh giá biến động vốn và EV.
             </p>
 
             <div class="decision-metrics">
               <div class="metric-box">
-                <span class="metric-label">Độ tin cậy &amp; Mức đủ dữ liệu</span>
+                <span class="metric-label">Độ tin cậy &amp; Mức đủ mẫu</span>
                 <div class="confidence-row">
                   <strong id="decisionConfidence" class="mono">0%</strong>
                   <span id="decisionAdequacy" class="tag tag-muted">Chưa đủ mẫu</span>
@@ -420,124 +460,59 @@
 
           <div class="decision-details">
             <div class="detail-card">
-              <h3>Căn cứ thống kê</h3>
+              <h3>Căn cứ thống kê &amp; EV 8 bộ bài</h3>
               <p id="decisionBasis">—</p>
             </div>
 
             <div class="detail-card detail-scatter">
               <div class="detail-title-row">
-                <h3>Kiểm định giả thuyết "Sắp nổ Scatter"</h3>
-                <span id="scatterTestBadge" class="tag tag-muted">Chưa kiểm định</span>
+                <h3>Kiểm định cầu (Runs &amp; Chi-Square)</h3>
+                <span id="patternTestBadge" class="tag tag-muted">Chưa kiểm định</span>
               </div>
-              <p id="scatterTestVerdict">
-                Chưa có dữ liệu chuỗi Scatter. Lưu ý: Trên máy RNG độc lập, chuỗi vắng Scatter trước đó không làm tăng xác suất nổ ở vòng kế tiếp.
+              <p id="patternTestVerdict">
+                Cầu B/P/T trên 8 bộ bài xáo trộn là kết quả độc lập/gần độc lập. AI không bao giờ dùng gấp thếp Martingale.
               </p>
-              <div id="scatterTestStats" class="mini-stats mono"></div>
+              <div id="patternTestStats" class="mini-stats mono"></div>
             </div>
 
             <div class="detail-card detail-warning">
-              <h3>Cảnh báo yếu tố không thể xác định</h3>
+              <h3>Yếu tố không thể xác định &amp; Giới hạn</h3>
               <ul id="indeterminableList" class="warning-list">
-                <li>Trạng thái bộ tạo số ngẫu nhiên (RNG seed) của nhà phát hành là ẩn và độc lập giữa các vòng quay.</li>
+                <li>Thứ tự lá bài chưa lật trong hộp bài 8 bộ là ẩn.</li>
               </ul>
             </div>
           </div>
         </section>
 
-        <!-- Bảng thống kê biểu tượng -->
-        <section class="panel symbols-panel" aria-labelledby="headingSymbols">
-          <div class="panel-header">
-            <h2 id="headingSymbols">Bảng thống kê biểu tượng</h2>
-            <span id="symbolSampleNote" class="tag tag-muted">0 vòng quan sát</span>
-          </div>
-          <div class="table-wrap">
-            <table class="data-table">
-              <thead>
-                <tr>
-                  <th>Biểu tượng</th>
-                  <th class="num">Số lần</th>
-                  <th class="num">Tần suất thực nghiệm</th>
-                  <th class="num">Khoảng tin cậy 95%</th>
-                  <th class="num">Vòng chưa ra</th>
-                </tr>
-              </thead>
-              <tbody id="symbolTableBody">
-                <tr>
-                  <td colspan="5" class="empty-cell">Chưa có dữ liệu biểu tượng.</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </section>
-
-        <!-- Phân tích Buy Bonus -->
-        <section class="panel buy-panel" aria-labelledby="headingBuy">
-          <div class="panel-header">
-            <h2 id="headingBuy">Phân tích Buy Bonus</h2>
-            <span id="buyRecommendationTag" class="tag tag-warn">Cần thêm mẫu</span>
-          </div>
-
-          <div class="buy-grid">
-            <div class="buy-stat">
-              <span>Giá mua Bonus</span>
-              <strong id="buyCost" class="mono">—</strong>
-            </div>
-            <div class="buy-stat">
-              <span>Phần thưởng TB</span>
-              <strong id="buyAvgPayout" class="mono">—</strong>
-            </div>
-            <div class="buy-stat">
-              <span>ROI quan sát</span>
-              <strong id="buyObservedRoi" class="mono">—</strong>
-            </div>
-            <div class="buy-stat">
-              <span>Rủi ro mất vốn</span>
-              <strong id="buyLossRisk" class="mono">—</strong>
-            </div>
-          </div>
-
-          <div class="buy-note-box">
-            <div class="buy-ratio-row">
-              <span>Tỷ lệ giá mua / Số dư còn lại:</span>
-              <strong id="buyBankrollRatio" class="mono">—</strong>
-            </div>
-            <p id="buyAdviceText" class="muted-text">
-              Hệ thống không khuyến nghị mua Bonus khi chưa có đủ số mẫu mua thực tế để ước lượng phân phối thưởng.
-            </p>
-          </div>
-        </section>
-
         <!-- Biểu đồ thời gian thực -->
-        <section class="panel charts-panel" aria-labelledby="headingCharts">
+        <section class="panel charts-panel charts-wide" aria-labelledby="headingCharts">
           <div class="panel-header">
-            <h2 id="headingCharts">Biểu đồ thời gian thực &amp; Kiểm định</h2>
+            <h2 id="headingCharts">Biểu đồ thời gian thực &amp; Kiểm định Backtest</h2>
             <div class="chart-tabs" role="tablist">
-              <button class="tab-btn active" data-chart="balance" type="button">Số dư &amp; RTP</button>
-              <button class="tab-btn" data-chart="scatter" type="button">Khoảng cách Scatter</button>
-              <button class="tab-btn" data-chart="calibration" type="button">Dự đoán vs Thực tế</button>
+              <button class="tab-btn active" data-chart="balance" type="button">Biến động Số dư</button>
+              <button class="tab-btn" data-chart="bpt" type="button">Tỉ lệ B / P / T vs Chuẩn 8 bộ</button>
+              <button class="tab-btn" data-chart="calibration" type="button">Hiệu chuẩn &amp; Backtest</button>
             </div>
           </div>
 
           <div class="charts-stack">
             <div id="chartPaneBalance" class="chart-pane active">
               <div class="chart-caption">
-                <span>Đường xanh ngọc: <strong>Số dư</strong></span>
-                <span>Đường vàng: <strong>RTP quan sát (%)</strong></span>
-                <span>Nét đứt: <strong>RTP lý thuyết (%)</strong></span>
+                <span>Đường xanh ngọc: <strong>Số dư theo từng ván</strong></span>
               </div>
-              <svg id="svgBalanceRtp" class="telemetry-svg" viewBox="0 0 720 240" preserveAspectRatio="none"></svg>
+              <svg id="svgBalance" class="telemetry-svg" viewBox="0 0 720 240" preserveAspectRatio="none"></svg>
             </div>
 
-            <div id="chartPaneScatter" class="chart-pane">
+            <div id="chartPaneBpt" class="chart-pane">
               <div class="chart-caption">
-                <span>Phân phối số vòng giữa các lần xuất hiện Scatter (thực nghiệm)</span>
+                <span>So sánh tần suất thực tế B / P / T với lý thuyết 8 bộ bài (45.86% / 44.62% / 9.52%)</span>
               </div>
-              <svg id="svgScatterDist" class="telemetry-svg" viewBox="0 0 720 240" preserveAspectRatio="none"></svg>
+              <svg id="svgBptDist" class="telemetry-svg" viewBox="0 0 720 240" preserveAspectRatio="none"></svg>
             </div>
 
             <div id="chartPaneCalibration" class="chart-pane">
               <div class="chart-caption">
-                <span id="calibrationSummaryText">Đối chiếu dự đoán trước kết quả (Pre-outcome Calibration) &amp; Backtest</span>
+                <span id="calibrationSummaryText">Đối chiếu dự đoán trước ván (Pre-outcome Calibration) &amp; Backtest 8 bộ bài</span>
               </div>
               <svg id="svgCalibration" class="telemetry-svg" viewBox="0 0 720 240" preserveAspectRatio="none"></svg>
               <div id="backtestSummaryStrip" class="backtest-strip"></div>
@@ -548,20 +523,20 @@
         <!-- Cấu hình phiên & Replay kiểm thử -->
         <section class="panel control-panel" aria-labelledby="headingControl">
           <div class="panel-header">
-            <h2 id="headingControl">Thiết lập phiên chơi, Replay &amp; Nhật ký</h2>
+            <h2 id="headingControl">Thiết lập bàn chơi, Replay 8 bộ bài &amp; Nhật ký</h2>
             <span id="activeClientsTag" class="tag tag-muted">SSE Clients: 0</span>
           </div>
 
           <div class="control-body">
             <div class="control-group">
-              <h3>Tạo / Chọn phiên quan sát</h3>
+              <h3>Tạo / Chọn phiên bàn Baccarat</h3>
               <form id="sessionForm" class="compact-form">
                 <label>
-                  Trò chơi
-                  <select id="inputGamePreset">
-                    <option value="PG-Mahjong|Mahjong Ways 2|PG Soft|96.95|false">PG-Mahjong (Đường Mạt Chược 2 • Không có Buy Bonus • RTP 96.95%)</option>
-                    <option value="JILI-SuperAce|Super Ace|JILI|97.00|false">JILI-SuperAce (Super Ace • RTP 97.00%)</option>
-                    <option value="PP-Gates|Gates of Olympus|Pragmatic Play|96.50|true">PP-Gates (Gates of Olympus • Có Buy Bonus • RTP 96.50%)</option>
+                  Loại bàn Baccarat
+                  <select id="inputTablePreset">
+                    <option value="universal-baccarat|Baccarat Chuẩn (8 bộ bài)|false">Baccarat Chuẩn (5% hoa hồng B • EV B -1.06%)</option>
+                    <option value="baccarat-c07|Baccarat C07|false">Baccarat C07 (Chuẩn 5% hoa hồng)</option>
+                    <option value="baccarat-super6|Baccarat Super 6 (Không hoa hồng)|true">Super 6 / Không hoa hồng (EV B -1.46%)</option>
                   </select>
                 </label>
                 <div class="form-row-2">
@@ -576,21 +551,21 @@
                 </div>
                 <div class="btn-row">
                   <button type="submit" class="btn btn-primary">Bắt đầu phiên mới</button>
-                  <button id="btnLoadGames" type="button" class="btn btn-secondary">Tải thống kê theo Game</button>
+                  <button id="btnLoadTables" type="button" class="btn btn-secondary">Tải thống kê theo Bàn</button>
                 </div>
               </form>
             </div>
 
             <div class="control-group">
-              <h3>Replay &amp; Kiểm thử Pipeline</h3>
+              <h3>Replay 8 bộ bài &amp; Kiểm thử Pipeline</h3>
               <p class="muted-text">
-                Ghi nhận dự đoán trước kết quả (<code>/predict</code>), nạp vòng quay thực tế (<code>/spins</code>) hoặc gửi khung hình tới <code>/api/vision/frame</code>.
+                Ghi nhận dự đoán trước ván (<code>/predict</code>) rồi chia bài theo luật Punto Banco chuẩn (<code>/hands</code>) hoặc gửi dữ liệu tới <code>/api/vision/frame</code>.
               </p>
               <div class="btn-row wrap">
-                <button id="btnReplay1" type="button" class="btn btn-secondary">+1 Vòng (Pre-predict + Spin)</button>
-                <button id="btnReplay10" type="button" class="btn btn-secondary">+10 Vòng Replay</button>
-                <button id="btnReplay40" type="button" class="btn btn-accent">Chạy kịch bản 40 vòng</button>
-                <button id="btnVisionTest" type="button" class="btn btn-outline">Gửi Frame Vision (Test)</button>
+                <button id="btnReplay1" type="button" class="btn btn-secondary">+1 Ván (Pre-predict + Hand)</button>
+                <button id="btnReplay10" type="button" class="btn btn-secondary">+10 Ván Replay</button>
+                <button id="btnReplay30" type="button" class="btn btn-accent">Chạy kịch bản 30 ván</button>
+                <button id="btnVisionTest" type="button" class="btn btn-outline">Gửi OCR Baccarat (Test)</button>
               </div>
             </div>
 
@@ -603,14 +578,14 @@
       </div>
     </details>
 
-    <!-- Isolated per-game drawer / footer summary -->
+    <!-- Isolated per-table drawer / footer summary -->
     <footer class="footer-games">
       <div class="footer-head">
-        <strong>Hồ sơ tách biệt theo từng Game (Cross-Game Isolation)</strong>
-        <span class="muted-text">Dữ liệu Game A tuyệt đối không áp dụng cho Game B</span>
+        <strong>Hồ sơ tách biệt theo từng Bàn / Hộp bài (Table Isolation)</strong>
+        <span class="muted-text">Dữ liệu Bàn A tuyệt đối không áp dụng cho Bàn B</span>
       </div>
-      <div id="gamesCards" class="games-cards">
-        <span class="muted-text">Đang tải hồ sơ game...</span>
+      <div id="tablesCards" class="games-cards">
+        <span class="muted-text">Đang tải hồ sơ bàn...</span>
       </div>
     </footer>
   </div>

@@ -193,8 +193,10 @@ public sealed class AnalysisClient : IDisposable
 
             if (root.TryGetProperty("recommendation", out _) ||
                 root.TryGetProperty("simpleDecision", out _) ||
-                root.TryGetProperty("scatterBonus", out _) ||
-                root.TryGetProperty("rtpVolatility", out _))
+                root.TryGetProperty("roadmap", out _) ||
+                root.TryGetProperty("nextHandForecast", out _) ||
+                root.TryGetProperty("evComparison", out _) ||
+                root.TryGetProperty("geminiAdvisor", out _))
             {
                 return JsonSerializer.Deserialize<AnalysisSnapshotDto>(sseEvent.Data, JsonOptions);
             }

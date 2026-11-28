@@ -842,9 +842,267 @@ export class OcrEngine {
     };
   }
 
+  /**
+   * Pixel-level extraction of Baccarat scoreboard & HUD ROIs (`bankerCount`, `playerCount`,
+   * `tieCount`, `totalHands`, `balance`, `betAmount`, `winAmount`).
+   * @param {{ width: number, height: number, data: Uint8Array }} frame
+   * @param {Record<string, { x: number, y: number, width: number, height: number }>} rois
+   */
+  async extractBaccaratFields(frame, rois) {
+    const fieldNames = ['bankerCount', 'playerCount', 'tieCount', 'totalHands', 'betAmount', 'winAmount', 'balance'];
+    const fields = {};
+    const confidences = [];
+
+    for (const name of fieldNames) {
+      if (!rois?.[name]) continue;
+      const res = await this.recognizeField(frame, rois[name], { fieldType: name });
+      fields[name] = res;
+      if (['bankerCount', 'playerCount', 'tieCount', 'totalHands', 'balance', 'betAmount'].includes(name) && res.value !== null) {
+        confidences.push(res.confidence);
+      }
+    }
+
+    const bankerCount = fields.bankerCount?.value ?? null;
+    const playerCount = fields.playerCount?.value ?? null;
+    const tieCount = fields.tieCount?.value ?? null;
+    const inferredTotal = (bankerCount !== null && playerCount !== null && tieCount !== null)
+      ? bankerCount + playerCount + tieCount
+      : null;
+    const totalHands = fields.totalHands?.value ?? inferredTotal;
+
+    const meanOcrConfidence = confidences.length > 0
+      ? Number((confidences.reduce((a, b) => a + b, 0) / confidences.length).toFixed(4))
+      : 0;
+
+    return {
+      fields,
+      values: {
+        tableName: null,
+        shoeId: null,
+        handNumber: null,
+        bankerCount,
+        playerCount,
+        tieCount,
+        totalHands,
+        betAmount: fields.betAmount?.value ?? null,
+        winAmount: fields.winAmount?.value ?? 0,
+        balance: fields.balance?.value ?? null,
+        betSide: null,
+        tieBetWarning: false,
+        explicitOutcome: null,
+        cardsObserved: [],
+      },
+      meanOcrConfidence,
+    };
+  }
+
+  /**
+   * Extract Baccarat scoreboard & HUD fields from OCR text lines (Windows.Media.Ocr / iOS Vision).
+   * Supports `tableName` (`Baccarat C07`), `shoeHandLabel` (`27401 / 44`), `B 21 / P 17 / T 5 / Total 43`,
+   * `balance` (`400.1K`, `100,000`, `14.13`), `betAmount` (`10`, `1k`, `2.000đ`), `winAmount`, and `tieBetWarning`.
+   * @param {Array<{ text: string, x?: number, y?: number, width?: number, height?: number }>} ocrLines
+   * @param {number} [imageWidth]
+   * @param {number} [imageHeight]
+   */
+  extractBaccaratFieldsFromOcrLines(ocrLines = [], imageWidth = 1280, imageHeight = 720) {
+    const base = this.extractFieldsFromOcrLines(ocrLines, imageWidth, imageHeight);
+    const lines = (Array.isArray(ocrLines) ? ocrLines : [])
+      .map((l, idx) => ({
+        idx,
+        text: String(l?.text ?? '').trim(),
+        norm: normalizeLabelText(l?.text ?? ''),
+        x: Number(l?.x ?? 0),
+        y: Number(l?.y ?? idx * 24),
+        width: Number(l?.width ?? 100),
+        height: Math.max(10, Number(l?.height ?? 20)),
+      }))
+      .filter((l) => l.text.length > 0);
+
+    let tableName = null;
+    let shoeId = null;
+    let handNumber = null;
+    let shoeHandLabel = null;
+    let bankerCount = null;
+    let playerCount = null;
+    let tieCount = null;
+    let totalHands = null;
+    let explicitOutcome = null;
+    let betSide = null;
+    let tieBetWarning = false;
+    const cardsObserved = [];
+
+    const baccConfs = [];
+
+    const parseAdjacentInt = (labelLine) => {
+      let best = null;
+      let bestDist = Infinity;
+      const labelCx = labelLine.x + labelLine.width / 2;
+      const maxVert = Math.max(labelLine.height * 3.0, imageHeight * 0.10);
+      const maxHoriz = Math.max(labelLine.width * 2.5, imageWidth * 0.15);
+
+      for (const cand of lines) {
+        if (cand.idx === labelLine.idx) continue;
+        if (!/^\d{1,4}$/.test(cand.text)) continue;
+        const val = Number.parseInt(cand.text, 10);
+        const dy = cand.y - labelLine.y;
+        const dx = cand.x - (labelLine.x + labelLine.width);
+        const candCx = cand.x + cand.width / 2;
+        const isBelow = dy >= -4 && dy <= maxVert && Math.abs(candCx - labelCx) <= maxHoriz;
+        const isRight = dx >= -6 && dx <= maxHoriz && Math.abs(dy) <= labelLine.height * 1.1;
+        if (!isBelow && !isRight) continue;
+        const dist = isRight ? Math.abs(dx) : Math.abs(dy) + Math.abs(candCx - labelCx) * 0.5;
+        if (dist < bestDist) {
+          bestDist = dist;
+          best = val;
+        }
+      }
+      return best;
+    };
+
+    for (const line of lines) {
+      if (!tableName) {
+        const tMatch = line.text.match(/\b((?:speed\s+|sexy\s+|lightning\s+|no\s+commission\s+)?baccarat(?:\s+(?!-|google|chrome|edge|safari|firefox)[a-z0-9]{1,12}){0,2})\b/i);
+        if (tMatch) {
+          tableName = tMatch[1].trim();
+        }
+      }
+
+      if (!shoeHandLabel) {
+        const shMatch = line.text.match(/\b(\d{3,8})\s*\/\s*(\d{1,3})\b/);
+        if (shMatch) {
+          shoeHandLabel = `${shMatch[1]} / ${shMatch[2]}`;
+          shoeId = shMatch[1];
+          handNumber = Number.parseInt(shMatch[2], 10);
+        }
+      }
+
+      // Scoreboard counts (can appear on one combined line like "B 21 P 17 T 5 Total 43" or separate lines)
+      const bMatch = line.norm.match(/\b(?:banker|nha\s*cai|cai|b)\b\s*[:#-]?\s*(\d{1,3})\b/i);
+      if (bMatch && bankerCount === null) {
+        bankerCount = Number.parseInt(bMatch[1], 10);
+        baccConfs.push(0.92);
+      } else if (bankerCount === null && /^(?:b|banker|nha\s*cai)$/i.test(line.norm)) {
+        const adj = parseAdjacentInt(line);
+        if (adj !== null) {
+          bankerCount = adj;
+          baccConfs.push(0.86);
+        }
+      }
+
+      const pMatch = line.norm.match(/\b(?:player|nha\s*con|con|p)\b\s*[:#-]?\s*(\d{1,3})\b/i);
+      if (pMatch && playerCount === null) {
+        playerCount = Number.parseInt(pMatch[1], 10);
+        baccConfs.push(0.92);
+      } else if (playerCount === null && /^(?:p|player|nha\s*con)$/i.test(line.norm)) {
+        const adj = parseAdjacentInt(line);
+        if (adj !== null) {
+          playerCount = adj;
+          baccConfs.push(0.86);
+        }
+      }
+
+      const tMatchCnt = line.norm.match(/\b(?:tie|hoa|t)\b\s*[:#-]?\s*(\d{1,3})\b/i);
+      if (tMatchCnt && tieCount === null) {
+        tieCount = Number.parseInt(tMatchCnt[1], 10);
+        baccConfs.push(0.92);
+      } else if (tieCount === null && /^(?:t|tie|hoa)$/i.test(line.norm)) {
+        const adj = parseAdjacentInt(line);
+        if (adj !== null) {
+          tieCount = adj;
+          baccConfs.push(0.86);
+        }
+      }
+
+      const totMatch = line.norm.match(/\b(?:total|tong)\b\s*[:#-]?\s*(\d{1,3})\b/i);
+      if (totMatch && totalHands === null) {
+        totalHands = Number.parseInt(totMatch[1], 10);
+        baccConfs.push(0.92);
+      } else if (totalHands === null && /^(?:total|tong)$/i.test(line.norm)) {
+        const adj = parseAdjacentInt(line);
+        if (adj !== null) {
+          totalHands = adj;
+          baccConfs.push(0.86);
+        }
+      }
+
+      if (!explicitOutcome) {
+        if (/\b(banker\s*win|nha\s*cai\s*thang|cai\s*thang)\b/i.test(line.norm)) explicitOutcome = 'B';
+        else if (/\b(player\s*win|nha\s*con\s*thang|con\s*thang)\b/i.test(line.norm)) explicitOutcome = 'P';
+        else if (/\b(tie\s*win|hoa\s*thang)\b/i.test(line.norm)) explicitOutcome = 'T';
+      }
+
+      if (/\b(dat\s*hoa|tie\s*bet|bet\s*tie)\b/i.test(line.norm)) {
+        tieBetWarning = true;
+        betSide = 'T';
+      } else if (!betSide) {
+        if (/\b(dat\s*(?:nha\s*)?cai|bet\s*banker)\b/i.test(line.norm)) betSide = 'B';
+        else if (/\b(dat\s*(?:nha\s*)?con|bet\s*player)\b/i.test(line.norm)) betSide = 'P';
+      }
+
+      const cardsMatch = line.norm.match(/\b(?:cards?|bai)\s*[:\-]\s*([aAjJqQkK0-9,\s|]+)$/i);
+      if (cardsMatch) {
+        const tokens = cardsMatch[1].split(/[\s,|]+/).filter(Boolean);
+        for (const tok of tokens) {
+          const upper = tok.toUpperCase();
+          if (upper === 'A') cardsObserved.push(1);
+          else if (upper === 'J') cardsObserved.push(11);
+          else if (upper === 'Q') cardsObserved.push(12);
+          else if (upper === 'K') cardsObserved.push(13);
+          else if (/^\d{1,2}$/.test(upper)) {
+            const n = Number.parseInt(upper, 10);
+            if (n >= 1 && n <= 13) cardsObserved.push(n);
+          }
+        }
+      }
+    }
+
+    if (totalHands === null && bankerCount !== null && playerCount !== null && tieCount !== null) {
+      totalHands = bankerCount + playerCount + tieCount;
+    }
+
+    const hudConfs = ['balance', 'betAmount', 'winAmount']
+      .map((k) => base.fields[k]?.confidence)
+      .filter((c) => typeof c === 'number');
+    const allConfs = [...hudConfs, ...baccConfs];
+    const meanOcrConfidence = allConfs.length > 0
+      ? Number((allConfs.reduce((a, b) => a + b, 0) / allConfs.length).toFixed(4))
+      : 0;
+
+    return {
+      fields: {
+        ...base.fields,
+        bankerCount: bankerCount !== null ? { value: bankerCount, confidence: 0.9 } : undefined,
+        playerCount: playerCount !== null ? { value: playerCount, confidence: 0.9 } : undefined,
+        tieCount: tieCount !== null ? { value: tieCount, confidence: 0.9 } : undefined,
+        totalHands: totalHands !== null ? { value: totalHands, confidence: 0.9 } : undefined,
+      },
+      values: {
+        tableName,
+        shoeHandLabel,
+        shoeId,
+        handNumber,
+        bankerCount,
+        playerCount,
+        tieCount,
+        totalHands,
+        betAmount: base.values.betAmount,
+        winAmount: base.values.winAmount,
+        balance: base.values.balance,
+        betSide,
+        tieBetWarning,
+        explicitOutcome,
+        cardsObserved,
+      },
+      meanOcrConfidence,
+    };
+  }
+
   #defaultAllowedChars(fieldType) {
     if (fieldType === 'freeSpinCounter') {
       return ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '/', ':', '-'];
+    }
+    if (['bankerCount', 'playerCount', 'tieCount', 'totalHands'].includes(fieldType)) {
+      return ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'];
     }
     return ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '.', ',', '$', 'k', 'm'];
   }

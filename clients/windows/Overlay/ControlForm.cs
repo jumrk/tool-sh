@@ -47,7 +47,7 @@ public sealed class ControlForm : Form
 
         _serverUrlBox = new TextBox { Dock = DockStyle.Fill, Text = defaultServerUrl };
         _sessionIdBox = new TextBox { Dock = DockStyle.Fill, PlaceholderText = "Để trống để tự tạo phiên mới" };
-        _filterBox = new TextBox { Dock = DockStyle.Fill, PlaceholderText = "Lọc theo tiêu đề cửa sổ (vd: Chrome, Mahjong)..." };
+        _filterBox = new TextBox { Dock = DockStyle.Fill, PlaceholderText = "Lọc theo tiêu đề cửa sổ (vd: Chrome, Baccarat)..." };
         _windowsCombo = new ComboBox { Dock = DockStyle.Fill, DropDownStyle = ComboBoxStyle.DropDownList };
         _fpsInput = new NumericUpDown
         {
@@ -228,7 +228,7 @@ public sealed class ControlForm : Form
 
                 if (resp.Analysis is not null)
                 {
-                    _overlay.UpdateAnalysis(resp.Analysis, resp.Game?.GameName ?? selected.Title, resp.State);
+                    _overlay.UpdateAnalysis(resp.Analysis, resp.EffectiveTable?.EffectiveTableName ?? selected.Title, resp.State);
                 }
             },
             err => AppendLog($"Capture/API: {err}"),

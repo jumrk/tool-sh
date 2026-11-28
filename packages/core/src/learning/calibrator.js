@@ -1,39 +1,28 @@
 /**
- * @fileoverview Continuous Learning & Probability Calibrator.
- * Enforces strict pre-outcome prediction logging BEFORE spin result is observed,
- * post-outcome reconciliation, Brier score, accuracy, and Expected Calibration Error (ECE)
- * strictly isolated per `gameId`.
+ * @fileoverview Baccarat Continuous Learning & Probability Calibrator.
+ * Enforces strict pre-outcome prediction logging BEFORE hand result is observed,
+ * post-outcome reconciliation, multi-class (B/P/T) & binary Brier score, accuracy,
+ * and Expected Calibration Error (ECE), strictly isolated per `tableId` / `shoeId`.
  */
 
 import { randomUUID } from 'node:crypto';
-import { ValidationError, validateSpinObservation } from '../types.js';
+import { ValidationError, validateHandObservation } from '../types.js';
 import { mean } from '../engines/statistical.js';
 
 export class Calibrator {
   /**
-   * @param {import('../storage/db.js').SlotDatabase} db
+   * @param {import('../storage/db.js').BaccaratDatabase} db
    */
   constructor(db) {
     this.db = db;
   }
 
   /**
-   * Logs a prediction BEFORE the outcome of `targetSpinIndex` is observed.
-   * Throws ValidationError if a spin observation already exists for (sessionId, targetSpinIndex).
+   * Logs a prediction BEFORE the outcome of `targetHandIndex` is observed.
+   * Throws ValidationError if a hand observation already exists for (sessionId, targetHandIndex).
    *
    * @param {string} sessionId
    * @param {Object} payload
-   * @param {number} [payload.targetSpinIndex]
-   * @param {number} payload.predictedScatterProb
-   * @param {number} payload.predictedWinProb
-   * @param {number|null} [payload.predictedExpectedRtp]
-   * @param {string} payload.recommendedStatus
-   * @param {number} payload.currentBet
-   * @param {number} payload.suggestedBet
-   * @param {number} payload.confidence
-   * @param {string} payload.dataAdequacy
-   * @param {Object} [payload.basis]
-   * @param {string} [payload.predictionId]
    */
   logPrediction(sessionId, payload) {
     const session = this.db.getSession(sessionId);
@@ -41,37 +30,40 @@ export class Calibrator {
       throw new ValidationError(`Session "${sessionId}" not found`, 'sessionId');
     }
 
-    const maxIdx = this.db.getMaxSpinIndex(sessionId);
-    const targetSpinIndex =
-      payload.targetSpinIndex !== undefined && payload.targetSpinIndex !== null
-        ? payload.targetSpinIndex
+    const maxIdx = this.db.getMaxHandIndex(sessionId);
+    const targetHandIndex =
+      payload.targetHandIndex !== undefined && payload.targetHandIndex !== null
+        ? payload.targetHandIndex
         : maxIdx + 1;
 
-    if (!Number.isInteger(targetSpinIndex) || targetSpinIndex < 0) {
-      throw new ValidationError('targetSpinIndex must be a non-negative integer', 'targetSpinIndex');
+    if (!Number.isInteger(targetHandIndex) || targetHandIndex < 0) {
+      throw new ValidationError('targetHandIndex must be a non-negative integer', 'targetHandIndex');
     }
 
-    // Strict pre-outcome invariant: cannot log prediction for an already observed spin
-    if (this.db.hasSpinOutcome(sessionId, targetSpinIndex) || targetSpinIndex <= maxIdx) {
+    if (this.db.hasHandOutcome(sessionId, targetHandIndex) || targetHandIndex <= maxIdx) {
       throw new ValidationError(
-        `Pre-outcome invariant violated: spinIndex ${targetSpinIndex} has already been observed (maxObserved=${maxIdx}).`,
-        'targetSpinIndex'
+        `Pre-outcome invariant violated: handIndex ${targetHandIndex} has already been observed (maxObserved=${maxIdx}).`,
+        'targetHandIndex'
       );
     }
 
-    const pScatter = Math.max(0, Math.min(1, Number(payload.predictedScatterProb ?? 0)));
-    const pWin = Math.max(0, Math.min(1, Number(payload.predictedWinProb ?? 0)));
+    const pB = Math.max(0, Math.min(1, Number(payload.predictedBankerProb ?? 0.458597)));
+    const pP = Math.max(0, Math.min(1, Number(payload.predictedPlayerProb ?? 0.446247)));
+    const pT = Math.max(0, Math.min(1, Number(payload.predictedTieProb ?? 0.095156)));
+    const sum = pB + pP + pT || 1;
 
     const record = {
       predictionId: payload.predictionId ?? randomUUID(),
       sessionId,
-      gameId: session.gameId,
-      targetSpinIndex,
+      tableId: session.tableId,
+      shoeId: payload.shoeId ?? session.shoeId,
+      targetHandIndex,
       createdAt: Date.now(),
-      predictedScatterProb: pScatter,
-      predictedWinProb: pWin,
-      predictedExpectedRtp: payload.predictedExpectedRtp ?? null,
-      recommendedStatus: payload.recommendedStatus ?? 'GIỮ NGUYÊN',
+      predictedBankerProb: pB / sum,
+      predictedPlayerProb: pP / sum,
+      predictedTieProb: pT / sum,
+      recommendedStatus: payload.recommendedStatus ?? 'ĐẶT NHÀ CÁI (BANKER)',
+      recommendedSide: payload.recommendedSide ?? null,
       currentBet: Number(payload.currentBet ?? session.baseBet),
       suggestedBet: Number(payload.suggestedBet ?? session.baseBet),
       confidence: Number(payload.confidence ?? 0.5),
@@ -83,12 +75,12 @@ export class Calibrator {
   }
 
   /**
-   * Reconciles a logged prediction against the actual observed spin outcome.
+   * Reconciles a logged pre-outcome prediction against the actual observed hand outcome.
    *
    * @param {string} predictionId
-   * @param {import('../types.js').SpinObservation} rawSpinObservation
+   * @param {import('../types.js').BaccaratHandObservation} rawHandObservation
    */
-  evaluatePredictionOutcome(predictionId, rawSpinObservation) {
+  evaluatePredictionOutcome(predictionId, rawHandObservation) {
     const prediction = this.db.getPrediction(predictionId);
     if (!prediction) {
       throw new ValidationError(`Prediction "${predictionId}" not found`, 'predictionId');
@@ -97,55 +89,57 @@ export class Calibrator {
       throw new ValidationError(`Prediction "${predictionId}" has already been evaluated`, 'predictionId');
     }
 
-    const obs = validateSpinObservation(rawSpinObservation);
+    const obs = validateHandObservation(rawHandObservation);
     if (obs.sessionId !== prediction.sessionId) {
       throw new ValidationError(
-        `Prediction session "${prediction.sessionId}" does not match spin session "${obs.sessionId}"`,
+        `Prediction session "${prediction.sessionId}" does not match hand session "${obs.sessionId}"`,
         'sessionId'
       );
     }
-    if (obs.gameId !== prediction.gameId) {
+    if (obs.tableId !== prediction.tableId) {
       throw new ValidationError(
-        `Cross-game contamination blocked: prediction game "${prediction.gameId}" != spin game "${obs.gameId}"`,
-        'gameId'
+        `Table isolation violation: prediction table "${prediction.tableId}" != hand table "${obs.tableId}"`,
+        'tableId'
       );
     }
-    if (obs.spinIndex !== prediction.targetSpinIndex) {
+    if (obs.handIndex !== prediction.targetHandIndex) {
       throw new ValidationError(
-        `Prediction targetSpinIndex (${prediction.targetSpinIndex}) does not match spinIndex (${obs.spinIndex})`,
-        'spinIndex'
+        `Prediction targetHandIndex (${prediction.targetHandIndex}) does not match handIndex (${obs.handIndex})`,
+        'handIndex'
       );
     }
 
-    const actualScatterHit = obs.scatterCount > 0 ? 1 : 0;
-    const actualWinHit = obs.winAmount > 0 ? 1 : 0;
-    const actualRtp = obs.betAmount > 0 ? obs.winAmount / obs.betAmount : 0;
+    const yB = obs.outcome === 'B' ? 1 : 0;
+    const yP = obs.outcome === 'P' ? 1 : 0;
+    const yT = obs.outcome === 'T' ? 1 : 0;
 
-    const brierScatter = Math.pow(prediction.predictedScatterProb - actualScatterHit, 2);
-    const brierWin = Math.pow(prediction.predictedWinProb - actualWinHit, 2);
-    const calibrationAbsError =
-      (Math.abs(prediction.predictedScatterProb - actualScatterHit) +
-        Math.abs(prediction.predictedWinProb - actualWinHit)) /
-      2;
+    const brierBanker = Math.pow(prediction.predictedBankerProb - yB, 2);
+    const brierPlayer = Math.pow(prediction.predictedPlayerProb - yP, 2);
+    const brierTie = Math.pow(prediction.predictedTieProb - yT, 2);
+    const brierMultiClass = brierBanker + brierPlayer + brierTie;
+    const calibrationAbsError = Math.abs(prediction.predictedBankerProb - yB);
 
     const netLoss = Math.max(0, obs.betAmount - obs.winAmount);
-    const withinExpectedRisk = netLoss <= Math.max(obs.betAmount, obs.buyFeatureCost || 0);
+    const withinExpectedRisk = netLoss <= obs.betAmount;
 
     const outcome = {
       predictionId,
       sessionId: obs.sessionId,
-      gameId: obs.gameId,
-      targetSpinIndex: obs.spinIndex,
+      tableId: obs.tableId,
+      shoeId: obs.shoeId,
+      targetHandIndex: obs.handIndex,
       evaluatedAt: Date.now(),
-      predictedScatterProb: prediction.predictedScatterProb,
-      predictedWinProb: prediction.predictedWinProb,
-      actualScatterHit: Boolean(actualScatterHit),
-      actualWinHit: Boolean(actualWinHit),
-      actualWinAmount: obs.winAmount,
+      predictedBankerProb: prediction.predictedBankerProb,
+      predictedPlayerProb: prediction.predictedPlayerProb,
+      predictedTieProb: prediction.predictedTieProb,
+      recommendedSide: prediction.recommendedSide,
+      actualOutcome: obs.outcome,
+      actualBetSide: obs.betSide,
       actualBetAmount: obs.betAmount,
-      actualRtp,
-      brierScatter,
-      brierWin,
+      actualWinAmount: obs.winAmount,
+      brierMultiClass,
+      brierBanker,
+      brierPlayer,
       calibrationAbsError,
       withinExpectedRisk
     };
@@ -155,42 +149,45 @@ export class Calibrator {
   }
 
   /**
-   * Computes isolated calibration metrics (Brier score, accuracy, ECE) for a single `gameId`.
-   * @param {string} gameId
+   * Computes isolated calibration metrics (Brier scores, accuracy, ECE) for a single `tableId`
+   * (and optionally filtered to a single `shoeId`).
+   * @param {string} tableId
+   * @param {string|null} [shoeId=null]
    */
-  getCalibrationMetrics(gameId) {
-    if (!gameId) {
-      throw new ValidationError('gameId is required for calibration metrics', 'gameId');
+  getCalibrationMetrics(tableId, shoeId = null) {
+    if (!tableId) {
+      throw new ValidationError('tableId is required for calibration metrics', 'tableId');
     }
-    const outcomes = this.db.getEvaluatedOutcomesByGame(gameId);
+    const outcomes = this.db.getEvaluatedOutcomesByTable(tableId, shoeId);
     const count = outcomes.length;
 
     if (count === 0) {
       return {
-        gameId,
+        tableId,
+        shoeId,
         evaluatedCount: 0,
-        brierScatter: null,
-        brierWin: null,
-        scatterAccuracy: null,
-        winAccuracy: null,
-        scatterMae: null,
-        winMae: null,
+        brierMultiClass: null,
+        brierBanker: null,
+        brierPlayer: null,
+        sidePickAccuracy: null,
+        nonTieSideAccuracy: null,
+        bankerMae: null,
         calibrationError: null,
         reliabilityBins: []
       };
     }
 
-    const brierScatter = mean(outcomes.map((o) => o.brierScatter));
-    const brierWin = mean(outcomes.map((o) => o.brierWin));
+    const brierMultiClass = mean(outcomes.map((o) => o.brierMultiClass));
+    const brierBanker = mean(outcomes.map((o) => o.brierBanker));
+    const brierPlayer = mean(outcomes.map((o) => o.brierPlayer));
 
-    let scatterCorrect = 0;
-    let winCorrect = 0;
-    let sumPredScatter = 0;
-    let sumObsScatter = 0;
-    let sumPredWin = 0;
-    let sumObsWin = 0;
+    let sidePicks = 0;
+    let sideHits = 0;
+    let nonTieSidePicks = 0;
+    let nonTieSideHits = 0;
+    let sumPredB = 0;
+    let sumObsB = 0;
 
-    // 5-bin ECE on win probability predictions
     const numBins = 5;
     const bins = Array.from({ length: numBins }, (_, i) => ({
       range: `${(i * 0.2).toFixed(1)}-${((i + 1) * 0.2).toFixed(1)}`,
@@ -200,23 +197,26 @@ export class Calibrator {
     }));
 
     for (const o of outcomes) {
-      const obsSc = o.actualScatterHit ? 1 : 0;
-      const obsWn = o.actualWinHit ? 1 : 0;
-      if ((o.predictedScatterProb >= 0.5 ? 1 : 0) === obsSc) scatterCorrect += 1;
-      if ((o.predictedWinProb >= 0.5 ? 1 : 0) === obsWn) winCorrect += 1;
+      const obsB = o.actualOutcome === 'B' ? 1 : 0;
+      sumPredB += o.predictedBankerProb;
+      sumObsB += obsB;
 
-      sumPredScatter += o.predictedScatterProb;
-      sumObsScatter += obsSc;
-      sumPredWin += o.predictedWinProb;
-      sumObsWin += obsWn;
+      if (o.recommendedSide === 'B' || o.recommendedSide === 'P') {
+        sidePicks += 1;
+        if (o.recommendedSide === o.actualOutcome) sideHits += 1;
+        if (o.actualOutcome !== 'T') {
+          nonTieSidePicks += 1;
+          if (o.recommendedSide === o.actualOutcome) nonTieSideHits += 1;
+        }
+      }
 
-      const binIdx = Math.min(numBins - 1, Math.floor(o.predictedWinProb * numBins));
+      const binIdx = Math.min(numBins - 1, Math.floor(o.predictedBankerProb * numBins));
       bins[binIdx].count += 1;
-      bins[binIdx].sumPred += o.predictedWinProb;
-      bins[binIdx].sumObs += obsWn;
+      bins[binIdx].sumPred += o.predictedBankerProb;
+      bins[binIdx].sumObs += obsB;
     }
 
-    let eceWin = 0;
+    let eceBanker = 0;
     const reliabilityBins = bins.map((b) => {
       if (b.count === 0) {
         return { range: b.range, count: 0, avgPredicted: null, observedRate: null, gap: null };
@@ -224,7 +224,7 @@ export class Calibrator {
       const avgPred = b.sumPred / b.count;
       const obsRate = b.sumObs / b.count;
       const gap = Math.abs(avgPred - obsRate);
-      eceWin += (b.count / count) * gap;
+      eceBanker += (b.count / count) * gap;
       return {
         range: b.range,
         count: b.count,
@@ -234,19 +234,17 @@ export class Calibrator {
       };
     });
 
-    const scatterMae = Math.abs(sumPredScatter / count - sumObsScatter / count);
-    const winMae = Math.abs(sumPredWin / count - sumObsWin / count);
-
     return {
-      gameId,
+      tableId,
+      shoeId,
       evaluatedCount: count,
-      brierScatter: Number(brierScatter.toFixed(6)),
-      brierWin: Number(brierWin.toFixed(6)),
-      scatterAccuracy: Number((scatterCorrect / count).toFixed(4)),
-      winAccuracy: Number((winCorrect / count).toFixed(4)),
-      scatterMae: Number(scatterMae.toFixed(4)),
-      winMae: Number(winMae.toFixed(4)),
-      calibrationError: Number(eceWin.toFixed(4)),
+      brierMultiClass: Number(brierMultiClass.toFixed(6)),
+      brierBanker: Number(brierBanker.toFixed(6)),
+      brierPlayer: Number(brierPlayer.toFixed(6)),
+      sidePickAccuracy: sidePicks > 0 ? Number((sideHits / sidePicks).toFixed(4)) : null,
+      nonTieSideAccuracy: nonTieSidePicks > 0 ? Number((nonTieSideHits / nonTieSidePicks).toFixed(4)) : null,
+      bankerMae: Number(Math.abs(sumPredB / count - sumObsB / count).toFixed(4)),
+      calibrationError: Number(eceBanker.toFixed(4)),
       reliabilityBins
     };
   }

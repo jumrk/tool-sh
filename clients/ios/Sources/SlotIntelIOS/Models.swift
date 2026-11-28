@@ -1,24 +1,31 @@
 import Foundation
 
 public enum RecommendationStatus: String, CaseIterable, Codable, Sendable {
-    case keep = "GIỮ NGUYÊN"
-    case reduceBet = "GIẢM CƯỢC"
-    case considerIncrease = "CÂN NHẮC TĂNG"
-    case doNotBuyBonus = "KHÔNG NÊN MUA BONUS"
+    case betBanker = "ĐẶT NHÀ CÁI (BANKER)"
+    case betPlayer = "ĐẶT NHÀ CON (PLAYER)"
+    case pauseObserve = "TẠM DỪNG / QUAN SÁT"
     case stopSession = "DỪNG PHIÊN"
+
+    public static func parse(_ raw: String?) -> RecommendationStatus {
+        guard let raw else { return .pauseObserve }
+        if let exact = RecommendationStatus(rawValue: raw) { return exact }
+        let upper = raw.uppercased()
+        if upper.contains("DỪNG PHIÊN") || upper.contains("DỪNG CHƠI") { return .stopSession }
+        if upper.contains("NHÀ CÁI") || upper.contains("BANKER") { return .betBanker }
+        if upper.contains("NHÀ CON") || upper.contains("PLAYER") { return .betPlayer }
+        return .pauseObserve
+    }
 
     public var shortDescription: String {
         switch self {
-        case .keep:
-            return "Duy trì mức cược cơ bản, tiếp tục thu thập mẫu."
-        case .reduceBet:
-            return "Giảm cược để bảo toàn vốn trước biến động."
-        case .considerIncrease:
-            return "Ngân sách & giới hạn rủi ro cho phép cân nhắc tăng nhẹ."
-        case .doNotBuyBonus:
-            return "Không nên mua Bonus khi ROI/vốn chưa an toàn."
+        case .betBanker:
+            return "Ưu tiên Nhà Cái (House Edge thấp nhất 1.06%)."
+        case .betPlayer:
+            return "Ưu tiên Nhà Con (House Edge 1.24%, không hoa hồng)."
+        case .pauseObserve:
+            return "Đứng ngoài quan sát thêm để kiểm soát biến động vốn."
         case .stopSession:
-            return "Chạm ngưỡng dừng lỗ/rủi ro — nên dừng phiên ngay."
+            return "Chạm ngưỡng dừng lỗ/mục tiêu — nên dừng phiên ngay."
         }
     }
 }
@@ -34,117 +41,216 @@ public struct SafeBetRange: Codable, Sendable, Equatable {
 }
 
 public struct SimpleDecisionPayload: Codable, Sendable, Equatable {
+    public let betSide: String?
     public let betAction: String?
     public let recommendedBetAmount: Double?
     public let safeBetRange: SafeBetRange?
-    public let buyBonusDecision: String?
-    public let maxSafeBuyPrice: Double?
+    public let evSummary: String?
     public let plainReason: String?
 
     public init(
+        betSide: String? = nil,
         betAction: String? = nil,
         recommendedBetAmount: Double? = nil,
         safeBetRange: SafeBetRange? = nil,
-        buyBonusDecision: String? = nil,
-        maxSafeBuyPrice: Double? = nil,
+        evSummary: String? = nil,
         plainReason: String? = nil
     ) {
+        self.betSide = betSide
         self.betAction = betAction
         self.recommendedBetAmount = recommendedBetAmount
         self.safeBetRange = safeBetRange
-        self.buyBonusDecision = buyBonusDecision
-        self.maxSafeBuyPrice = maxSafeBuyPrice
+        self.evSummary = evSummary
         self.plainReason = plainReason
     }
 }
 
-public struct SymbolWinStatPayload: Codable, Sendable, Equatable {
-    public let symbol: String
-    public let colorHex: String?
-    public let appearances: Int
-    public let appearanceRatePct: Double
-    public let winningSpinsWithSymbol: Int
-    public let winRateWhenPresentPct: Double
-    public let avgWinWhenPresent: Double
-    public let avgNetWhenPresent: Double
+private struct SequenceRoadContainer: Decodable {
+    let sequence: [String]?
+}
+
+private struct StreakPairContainer: Decodable {
+    let side: String?
+    let length: Int?
+}
+
+public struct RoadmapSummaryPayload: Codable, Sendable, Equatable {
+    public let bankerCount: Int
+    public let playerCount: Int
+    public let tieCount: Int
+    public let totalHands: Int
+    public let beadPlate: [String]
+    public let bigRoadColumns: [[String]]
+    public let bigEyeBoy: [String]
+    public let smallRoad: [String]
+    public let cockroachPig: [String]
+    public let currentStreakSide: String?
+    public let currentStreakLength: Int
+    public let chopRatePct: Double?
+    public let patternNote: String?
+
+    enum CodingKeys: String, CodingKey {
+        case bankerCount, playerCount, tieCount, totalHands
+        case beadPlate, bigRoadColumns, bigEyeBoy, smallRoad, cockroachPig
+        case currentStreakSide, currentStreakLength, currentStreak, chopRatePct, patternNote
+    }
 
     public init(
-        symbol: String,
-        colorHex: String? = nil,
-        appearances: Int,
-        appearanceRatePct: Double,
-        winningSpinsWithSymbol: Int,
-        winRateWhenPresentPct: Double,
-        avgWinWhenPresent: Double,
-        avgNetWhenPresent: Double
+        bankerCount: Int = 0,
+        playerCount: Int = 0,
+        tieCount: Int = 0,
+        totalHands: Int = 0,
+        beadPlate: [String] = [],
+        bigRoadColumns: [[String]] = [],
+        bigEyeBoy: [String] = [],
+        smallRoad: [String] = [],
+        cockroachPig: [String] = [],
+        currentStreakSide: String? = nil,
+        currentStreakLength: Int = 0,
+        chopRatePct: Double? = nil,
+        patternNote: String? = nil
     ) {
-        self.symbol = symbol
-        self.colorHex = colorHex
-        self.appearances = appearances
-        self.appearanceRatePct = appearanceRatePct
-        self.winningSpinsWithSymbol = winningSpinsWithSymbol
-        self.winRateWhenPresentPct = winRateWhenPresentPct
-        self.avgWinWhenPresent = avgWinWhenPresent
-        self.avgNetWhenPresent = avgNetWhenPresent
+        self.bankerCount = bankerCount
+        self.playerCount = playerCount
+        self.tieCount = tieCount
+        self.totalHands = totalHands
+        self.beadPlate = beadPlate
+        self.bigRoadColumns = bigRoadColumns
+        self.bigEyeBoy = bigEyeBoy
+        self.smallRoad = smallRoad
+        self.cockroachPig = cockroachPig
+        self.currentStreakSide = currentStreakSide
+        self.currentStreakLength = currentStreakLength
+        self.chopRatePct = chopRatePct
+        self.patternNote = patternNote
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.bankerCount = try c.decodeIfPresent(Int.self, forKey: .bankerCount) ?? 0
+        self.playerCount = try c.decodeIfPresent(Int.self, forKey: .playerCount) ?? 0
+        self.tieCount = try c.decodeIfPresent(Int.self, forKey: .tieCount) ?? 0
+        self.totalHands = try c.decodeIfPresent(Int.self, forKey: .totalHands) ?? 0
+
+        self.beadPlate = Self.decodeSequence(from: c, key: .beadPlate)
+        self.bigRoadColumns = (try? c.decodeIfPresent([[String]].self, forKey: .bigRoadColumns)) ?? []
+        self.bigEyeBoy = Self.decodeSequence(from: c, key: .bigEyeBoy)
+        self.smallRoad = Self.decodeSequence(from: c, key: .smallRoad)
+        self.cockroachPig = Self.decodeSequence(from: c, key: .cockroachPig)
+
+        let streakObj = try? c.decodeIfPresent(StreakPairContainer.self, forKey: .currentStreak)
+        self.currentStreakSide = (try? c.decodeIfPresent(String.self, forKey: .currentStreakSide)) ?? streakObj?.side
+        self.currentStreakLength = (try? c.decodeIfPresent(Int.self, forKey: .currentStreakLength)) ?? streakObj?.length ?? 0
+        self.chopRatePct = try? c.decodeIfPresent(Double.self, forKey: .chopRatePct)
+        self.patternNote = try? c.decodeIfPresent(String.self, forKey: .patternNote)
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(bankerCount, forKey: .bankerCount)
+        try c.encode(playerCount, forKey: .playerCount)
+        try c.encode(tieCount, forKey: .tieCount)
+        try c.encode(totalHands, forKey: .totalHands)
+        try c.encode(beadPlate, forKey: .beadPlate)
+        try c.encode(bigRoadColumns, forKey: .bigRoadColumns)
+        try c.encode(bigEyeBoy, forKey: .bigEyeBoy)
+        try c.encode(smallRoad, forKey: .smallRoad)
+        try c.encode(cockroachPig, forKey: .cockroachPig)
+        try c.encodeIfPresent(currentStreakSide, forKey: .currentStreakSide)
+        try c.encode(currentStreakLength, forKey: .currentStreakLength)
+        try c.encodeIfPresent(chopRatePct, forKey: .chopRatePct)
+        try c.encodeIfPresent(patternNote, forKey: .patternNote)
+    }
+
+    private static func decodeSequence(from c: KeyedDecodingContainer<CodingKeys>, key: CodingKeys) -> [String] {
+        if let arr = try? c.decodeIfPresent([String].self, forKey: key) {
+            return arr
+        }
+        if let obj = try? c.decodeIfPresent(SequenceRoadContainer.self, forKey: key), let seq = obj.sequence {
+            return seq
+        }
+        return []
     }
 }
 
-public struct SpinOutcomeItem: Codable, Sendable, Equatable {
-    public let spinIndex: Int
-    public let betAmount: Double
-    public let winAmount: Double
-    public let netAmount: Double
-    public let outcomeLabel: String
-    public let scatterCount: Int
-    public let symbolsSummary: String?
-    public let timestamp: TimeInterval?
+public struct EvComparisonPayload: Codable, Sendable, Equatable {
+    public let bankerEvPct: Double
+    public let playerEvPct: Double
+    public let tieEvPct: Double
+    public let tieWarning: String?
 
     public init(
-        spinIndex: Int,
-        betAmount: Double,
-        winAmount: Double,
-        netAmount: Double,
-        outcomeLabel: String,
-        scatterCount: Int = 0,
-        symbolsSummary: String? = nil,
-        timestamp: TimeInterval? = nil
+        bankerEvPct: Double = -1.06,
+        playerEvPct: Double = -1.24,
+        tieEvPct: Double = -14.36,
+        tieWarning: String? = "Cảnh báo: Cửa Hòa (Tie) có lợi thế nhà cái -14.36% — nên tránh."
     ) {
-        self.spinIndex = spinIndex
-        self.betAmount = betAmount
-        self.winAmount = winAmount
-        self.netAmount = netAmount
-        self.outcomeLabel = outcomeLabel
-        self.scatterCount = scatterCount
-        self.symbolsSummary = symbolsSummary
-        self.timestamp = timestamp
+        self.bankerEvPct = bankerEvPct
+        self.playerEvPct = playerEvPct
+        self.tieEvPct = tieEvPct
+        self.tieWarning = tieWarning
     }
 }
 
-public struct NextSpinForecastPayload: Codable, Sendable, Equatable {
-    public let estimatedWinProbPct: Double
-    public let estimatedScatterProbPct: Double
-    public let expectedReturnRatio: Double?
-    public let expectedPayoutMultiplier: Double?
+public struct NextHandForecastPayload: Codable, Sendable, Equatable {
+    public let bankerProbPct: Double
+    public let playerProbPct: Double
+    public let tieProbPct: Double
+    public let mostLikelySide: String?
+    public let cardCountingActive: Bool
     public let calibrationBrierScore: Double?
     public let forecastSummary: String?
     public let uncertaintyNote: String?
 
     public init(
-        estimatedWinProbPct: Double,
-        estimatedScatterProbPct: Double,
-        expectedReturnRatio: Double? = nil,
-        expectedPayoutMultiplier: Double? = nil,
+        bankerProbPct: Double = 45.86,
+        playerProbPct: Double = 44.62,
+        tieProbPct: Double = 9.52,
+        mostLikelySide: String? = "B",
+        cardCountingActive: Bool = false,
         calibrationBrierScore: Double? = nil,
         forecastSummary: String? = nil,
         uncertaintyNote: String? = nil
     ) {
-        self.estimatedWinProbPct = estimatedWinProbPct
-        self.estimatedScatterProbPct = estimatedScatterProbPct
-        self.expectedReturnRatio = expectedReturnRatio
-        self.expectedPayoutMultiplier = expectedPayoutMultiplier
+        self.bankerProbPct = bankerProbPct
+        self.playerProbPct = playerProbPct
+        self.tieProbPct = tieProbPct
+        self.mostLikelySide = mostLikelySide
+        self.cardCountingActive = cardCountingActive
         self.calibrationBrierScore = calibrationBrierScore
         self.forecastSummary = forecastSummary
         self.uncertaintyNote = uncertaintyNote
+    }
+}
+
+public struct HandOutcomeItem: Codable, Sendable, Equatable {
+    public let handIndex: Int
+    public let outcome: String
+    public let betSide: String?
+    public let betAmount: Double
+    public let winAmount: Double
+    public let netAmount: Double
+    public let outcomeLabel: String
+    public let timestamp: TimeInterval?
+
+    public init(
+        handIndex: Int,
+        outcome: String,
+        betSide: String? = nil,
+        betAmount: Double = 0,
+        winAmount: Double = 0,
+        netAmount: Double = 0,
+        outcomeLabel: String = "QUAN SÁT",
+        timestamp: TimeInterval? = nil
+    ) {
+        self.handIndex = handIndex
+        self.outcome = outcome
+        self.betSide = betSide
+        self.betAmount = betAmount
+        self.winAmount = winAmount
+        self.netAmount = netAmount
+        self.outcomeLabel = outcomeLabel
+        self.timestamp = timestamp
     }
 }
 
@@ -225,7 +331,7 @@ public struct VisionFrameRequest: Codable, Sendable {
     public let frameBase64: String?
     public let ocrLines: [OcrLinePayload]?
     public let windowTitle: String?
-    public let gameHint: String?
+    public let tableHint: String?
     public let timestamp: String
 
     public init(
@@ -237,7 +343,7 @@ public struct VisionFrameRequest: Codable, Sendable {
         frameBase64: String? = nil,
         ocrLines: [OcrLinePayload]? = nil,
         windowTitle: String? = "iOS ReplayKit Broadcast",
-        gameHint: String? = nil,
+        tableHint: String? = nil,
         timestamp: String = ISO8601DateFormatter().string(from: Date())
     ) {
         self.sessionId = sessionId
@@ -248,51 +354,67 @@ public struct VisionFrameRequest: Codable, Sendable {
         self.frameBase64 = frameBase64
         self.ocrLines = ocrLines
         self.windowTitle = windowTitle
-        self.gameHint = gameHint
+        self.tableHint = tableHint
         self.timestamp = timestamp
     }
 }
 
-public struct DetectedGameInfo: Codable, Sendable, Equatable {
-    public let gameId: String?
-    public let gameName: String?
+public struct DetectedTableInfo: Codable, Sendable, Equatable {
+    public let tableId: String?
+    public let tableName: String?
     public let provider: String?
-    public let layout: String?
+    public let shoeId: String?
     public let confidence: Double?
 }
 
 public struct SessionInfo: Codable, Sendable, Equatable {
     public let sessionId: String?
+    public let tableId: String?
+    public let tableName: String?
+    public let shoeId: String?
     public let gameId: String?
     public let gameName: String?
+    public let totalHands: Int?
+    public let handCount: Int?
     public let totalSpins: Int?
-    public let spinCount: Int?
     public let currentBankroll: Double?
     public let initialBankroll: Double?
     public let currentBet: Double?
 
     public init(
         sessionId: String? = nil,
+        tableId: String? = nil,
+        tableName: String? = nil,
+        shoeId: String? = nil,
         gameId: String? = nil,
         gameName: String? = nil,
+        totalHands: Int? = nil,
+        handCount: Int? = nil,
         totalSpins: Int? = nil,
-        spinCount: Int? = nil,
         currentBankroll: Double? = nil,
         initialBankroll: Double? = nil,
         currentBet: Double? = nil
     ) {
         self.sessionId = sessionId
+        self.tableId = tableId
+        self.tableName = tableName
+        self.shoeId = shoeId
         self.gameId = gameId
         self.gameName = gameName
+        self.totalHands = totalHands
+        self.handCount = handCount
         self.totalSpins = totalSpins
-        self.spinCount = spinCount
         self.currentBankroll = currentBankroll
         self.initialBankroll = initialBankroll
         self.currentBet = currentBet
     }
 
-    public var resolvedSpinCount: Int {
-        totalSpins ?? spinCount ?? 0
+    public var resolvedTableName: String? {
+        tableName ?? gameName
+    }
+
+    public var resolvedHandCount: Int {
+        totalHands ?? handCount ?? totalSpins ?? 0
     }
 }
 
@@ -320,7 +442,7 @@ public struct RecommendationPayload: Codable, Sendable, Equatable {
 
     public init(
         predictionId: String? = nil,
-        status: String = RecommendationStatus.keep.rawValue,
+        status: String = RecommendationStatus.pauseObserve.rawValue,
         currentBet: Double? = nil,
         suggestedBet: Double? = nil,
         reason: String? = nil,
@@ -349,7 +471,7 @@ public struct RecommendationPayload: Codable, Sendable, Equatable {
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         self.predictionId = try c.decodeIfPresent(String.self, forKey: .predictionId)
-        self.status = try c.decodeIfPresent(String.self, forKey: .status) ?? RecommendationStatus.keep.rawValue
+        self.status = try c.decodeIfPresent(String.self, forKey: .status) ?? RecommendationStatus.pauseObserve.rawValue
         self.currentBet = try c.decodeIfPresent(Double.self, forKey: .currentBet)
         self.suggestedBet = try c.decodeIfPresent(Double.self, forKey: .suggestedBet)
         self.reason = try c.decodeIfPresent(String.self, forKey: .reason)
@@ -389,178 +511,7 @@ public struct RecommendationPayload: Codable, Sendable, Equatable {
     }
 
     public var parsedStatus: RecommendationStatus {
-        RecommendationStatus(rawValue: status) ?? .keep
-    }
-}
-
-public struct ScatterHypothesisInfo: Codable, Sendable, Equatable {
-    public let verdict: String?
-    public let conclusion: String?
-    public let pValue: Double?
-    public let statisticallySignificant: Bool?
-}
-
-public struct ScatterBonusMetrics: Codable, Sendable, Equatable {
-    public let scatterCount: Int?
-    public let totalScatters: Int?
-    public let spinsSinceLastScatter: Int?
-    public let scattersPerSpin: Double?
-    public let historicalFrequency: Double?
-    public let windowedFrequencySummary: String?
-    public let freeSpinTriggers: Int?
-    public let hypothesisVerdict: String?
-    public let verdict: String?
-    public let hypothesisTest: ScatterHypothesisInfo?
-    public let scatterReadyHypothesis: ScatterHypothesisInfo?
-    public let pValue: Double?
-    public let hasStatisticalEvidence: Bool?
-
-    enum CodingKeys: String, CodingKey {
-        case scatterCount, totalScatters, spinsSinceLastScatter, scattersPerSpin
-        case historicalFrequency, windowedFrequency, freeSpinTriggers
-        case hypothesisVerdict, verdict, hypothesisTest, scatterReadyHypothesis
-        case pValue, hasStatisticalEvidence
-    }
-
-    public init(
-        scatterCount: Int? = nil,
-        totalScatters: Int? = nil,
-        spinsSinceLastScatter: Int? = nil,
-        scattersPerSpin: Double? = nil,
-        historicalFrequency: Double? = nil,
-        windowedFrequencySummary: String? = nil,
-        freeSpinTriggers: Int? = nil,
-        hypothesisVerdict: String? = nil,
-        verdict: String? = nil,
-        hypothesisTest: ScatterHypothesisInfo? = nil,
-        scatterReadyHypothesis: ScatterHypothesisInfo? = nil,
-        pValue: Double? = nil,
-        hasStatisticalEvidence: Bool? = nil
-    ) {
-        self.scatterCount = scatterCount
-        self.totalScatters = totalScatters
-        self.spinsSinceLastScatter = spinsSinceLastScatter
-        self.scattersPerSpin = scattersPerSpin
-        self.historicalFrequency = historicalFrequency
-        self.windowedFrequencySummary = windowedFrequencySummary
-        self.freeSpinTriggers = freeSpinTriggers
-        self.hypothesisVerdict = hypothesisVerdict
-        self.verdict = verdict
-        self.hypothesisTest = hypothesisTest
-        self.scatterReadyHypothesis = scatterReadyHypothesis
-        self.pValue = pValue
-        self.hasStatisticalEvidence = hasStatisticalEvidence
-    }
-
-    public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        self.scatterCount = try c.decodeIfPresent(Int.self, forKey: .scatterCount)
-        self.totalScatters = try c.decodeIfPresent(Int.self, forKey: .totalScatters)
-        self.spinsSinceLastScatter = try c.decodeIfPresent(Int.self, forKey: .spinsSinceLastScatter)
-        self.scattersPerSpin = try c.decodeIfPresent(Double.self, forKey: .scattersPerSpin)
-        self.historicalFrequency = try c.decodeIfPresent(Double.self, forKey: .historicalFrequency)
-        let wf = try c.decodeIfPresent(FlexibleJSONValue.self, forKey: .windowedFrequency)
-        self.windowedFrequencySummary = wf?.asString
-        self.freeSpinTriggers = try c.decodeIfPresent(Int.self, forKey: .freeSpinTriggers)
-        self.hypothesisVerdict = try c.decodeIfPresent(String.self, forKey: .hypothesisVerdict)
-        self.verdict = try c.decodeIfPresent(String.self, forKey: .verdict)
-        self.hypothesisTest = try c.decodeIfPresent(ScatterHypothesisInfo.self, forKey: .hypothesisTest)
-        self.scatterReadyHypothesis = try c.decodeIfPresent(ScatterHypothesisInfo.self, forKey: .scatterReadyHypothesis)
-        self.pValue = try c.decodeIfPresent(Double.self, forKey: .pValue)
-        self.hasStatisticalEvidence = try c.decodeIfPresent(Bool.self, forKey: .hasStatisticalEvidence)
-    }
-
-    public func encode(to encoder: Encoder) throws {
-        var c = encoder.container(keyedBy: CodingKeys.self)
-        try c.encodeIfPresent(scatterCount, forKey: .scatterCount)
-        try c.encodeIfPresent(totalScatters, forKey: .totalScatters)
-        try c.encodeIfPresent(spinsSinceLastScatter, forKey: .spinsSinceLastScatter)
-        try c.encodeIfPresent(scattersPerSpin, forKey: .scattersPerSpin)
-        try c.encodeIfPresent(historicalFrequency, forKey: .historicalFrequency)
-        try c.encodeIfPresent(freeSpinTriggers, forKey: .freeSpinTriggers)
-        try c.encodeIfPresent(hypothesisVerdict, forKey: .hypothesisVerdict)
-        try c.encodeIfPresent(verdict, forKey: .verdict)
-        try c.encodeIfPresent(hypothesisTest, forKey: .hypothesisTest)
-        try c.encodeIfPresent(scatterReadyHypothesis, forKey: .scatterReadyHypothesis)
-        try c.encodeIfPresent(pValue, forKey: .pValue)
-        try c.encodeIfPresent(hasStatisticalEvidence, forKey: .hasStatisticalEvidence)
-    }
-
-    public var resolvedScatterCount: Int {
-        scatterCount ?? totalScatters ?? 0
-    }
-
-    public var resolvedVerdict: String {
-        if let v = hypothesisVerdict, !v.isEmpty { return v }
-        if let v = hypothesisTest?.verdict, !v.isEmpty { return v }
-        if let v = scatterReadyHypothesis?.verdict, !v.isEmpty { return v }
-        if let v = verdict, !v.isEmpty { return v }
-        return "Không có bằng chứng 'sắp nổ Scatter' — RNG độc lập giữa các vòng."
-    }
-}
-
-public struct RtpVolatilityMetrics: Codable, Sendable, Equatable {
-    public let observedRtp: Double?
-    public let observedRtpPct: Double?
-    public let theoreticalRtp: Double?
-    public let theoreticalRtpPct: Double?
-    public let standardError: Double?
-    public let sampleAdequacy: String?
-    public let hitRate: Double?
-    public let maxDrawdown: Double?
-    public let riskOfRuin: Double?
-
-    enum CodingKeys: String, CodingKey {
-        case observedRtp, observedRtpPct, theoreticalRtp, theoreticalRtpPct
-        case standardError, sampleAdequacy, hitRate, maxDrawdown, riskOfRuin
-    }
-
-    public init(
-        observedRtp: Double? = nil,
-        observedRtpPct: Double? = nil,
-        theoreticalRtp: Double? = nil,
-        theoreticalRtpPct: Double? = nil,
-        standardError: Double? = nil,
-        sampleAdequacy: String? = nil,
-        hitRate: Double? = nil,
-        maxDrawdown: Double? = nil,
-        riskOfRuin: Double? = nil
-    ) {
-        self.observedRtp = observedRtp
-        self.observedRtpPct = observedRtpPct
-        self.theoreticalRtp = theoreticalRtp
-        self.theoreticalRtpPct = theoreticalRtpPct
-        self.standardError = standardError
-        self.sampleAdequacy = sampleAdequacy
-        self.hitRate = hitRate
-        self.maxDrawdown = maxDrawdown
-        self.riskOfRuin = riskOfRuin
-    }
-
-    public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        self.observedRtp = try c.decodeIfPresent(Double.self, forKey: .observedRtp)
-        self.observedRtpPct = try c.decodeIfPresent(Double.self, forKey: .observedRtpPct)
-        self.theoreticalRtp = try c.decodeIfPresent(Double.self, forKey: .theoreticalRtp)
-        self.theoreticalRtpPct = try c.decodeIfPresent(Double.self, forKey: .theoreticalRtpPct)
-        self.standardError = try c.decodeIfPresent(Double.self, forKey: .standardError)
-        let adequacyFlex = try c.decodeIfPresent(FlexibleJSONValue.self, forKey: .sampleAdequacy)
-        self.sampleAdequacy = adequacyFlex?.asString
-        self.hitRate = try c.decodeIfPresent(Double.self, forKey: .hitRate)
-        self.maxDrawdown = try c.decodeIfPresent(Double.self, forKey: .maxDrawdown)
-        self.riskOfRuin = try c.decodeIfPresent(Double.self, forKey: .riskOfRuin)
-    }
-
-    public var resolvedObservedRtpPercent: Double? {
-        if let pct = observedRtpPct { return pct }
-        if let raw = observedRtp { return raw <= 2.0 ? raw * 100.0 : raw }
-        return nil
-    }
-
-    public var resolvedTheoreticalRtpPercent: Double? {
-        if let pct = theoreticalRtpPct { return pct }
-        if let raw = theoreticalRtp { return raw <= 2.0 ? raw * 100.0 : raw }
-        return nil
+        RecommendationStatus.parse(status)
     }
 }
 
@@ -604,40 +555,80 @@ public struct RiskMetrics: Codable, Sendable, Equatable {
     }
 }
 
+public struct GeminiAdvisorPayload: Codable, Sendable, Equatable {
+    public let enabled: Bool
+    public let status: String?
+    public let model: String?
+    public let suggestedSide: String?
+    public let confidence: Double?
+    public let patternRead: String?
+    public let vietnameseReason: String?
+    public let followStreak: Bool?
+    public let caution: String?
+    public let applied: String?
+    public let guarantee: Bool?
+
+    public init(
+        enabled: Bool = false,
+        status: String? = nil,
+        model: String? = nil,
+        suggestedSide: String? = nil,
+        confidence: Double? = nil,
+        patternRead: String? = nil,
+        vietnameseReason: String? = nil,
+        followStreak: Bool? = nil,
+        caution: String? = nil,
+        applied: String? = nil,
+        guarantee: Bool? = false
+    ) {
+        self.enabled = enabled
+        self.status = status
+        self.model = model
+        self.suggestedSide = suggestedSide
+        self.confidence = confidence
+        self.patternRead = patternRead
+        self.vietnameseReason = vietnameseReason
+        self.followStreak = followStreak
+        self.caution = caution
+        self.applied = applied
+        self.guarantee = guarantee
+    }
+}
+
 public struct AnalysisSnapshot: Codable, Sendable, Equatable {
     public let session: SessionInfo?
     public let recommendation: RecommendationPayload?
     public let simpleDecision: SimpleDecisionPayload?
-    public let scatterBonus: ScatterBonusMetrics?
-    public let rtpVolatility: RtpVolatilityMetrics?
+    public let roadmap: RoadmapSummaryPayload?
+    public let evComparison: EvComparisonPayload?
+    public let nextHandForecast: NextHandForecastPayload?
+    public let handHistory: [HandOutcomeItem]?
     public let risk: RiskMetrics?
     public let riskManagement: RiskMetrics?
-    public let perSymbolStats: [SymbolWinStatPayload]?
-    public let spinHistory: [SpinOutcomeItem]?
-    public let nextSpinForecast: NextSpinForecastPayload?
+    public let geminiAdvisor: GeminiAdvisorPayload?
 
     public init(
         session: SessionInfo? = nil,
         recommendation: RecommendationPayload? = nil,
         simpleDecision: SimpleDecisionPayload? = nil,
-        scatterBonus: ScatterBonusMetrics? = nil,
-        rtpVolatility: RtpVolatilityMetrics? = nil,
+        roadmap: RoadmapSummaryPayload? = nil,
+        evComparison: EvComparisonPayload? = nil,
+        nextHandForecast: NextHandForecastPayload? = nil,
+        handHistory: [HandOutcomeItem]? = nil,
         risk: RiskMetrics? = nil,
         riskManagement: RiskMetrics? = nil,
-        perSymbolStats: [SymbolWinStatPayload]? = nil,
-        spinHistory: [SpinOutcomeItem]? = nil,
-        nextSpinForecast: NextSpinForecastPayload? = nil
+        geminiAdvisor: GeminiAdvisorPayload? = nil
     ) {
         self.session = session
         self.recommendation = recommendation
         self.simpleDecision = simpleDecision ?? recommendation?.simpleDecision
-        self.scatterBonus = scatterBonus
-        self.rtpVolatility = rtpVolatility
+        self.roadmap = roadmap
+        self.evComparison = evComparison
+        self.nextHandForecast = nextHandForecast
+        self.handHistory = handHistory
         self.risk = risk ?? riskManagement
         self.riskManagement = riskManagement
-        self.perSymbolStats = perSymbolStats
-        self.spinHistory = spinHistory
-        self.nextSpinForecast = nextSpinForecast
+        self.geminiAdvisor = geminiAdvisor
     }
 
     public var resolvedRisk: RiskMetrics? {
@@ -647,13 +638,32 @@ public struct AnalysisSnapshot: Codable, Sendable, Equatable {
     public var resolvedSimpleDecision: SimpleDecisionPayload? {
         simpleDecision ?? recommendation?.simpleDecision
     }
+
+    public func withGeminiMerged(
+        geminiAdvisor: GeminiAdvisorPayload,
+        simpleDecision: SimpleDecisionPayload? = nil,
+        recommendation: RecommendationPayload? = nil
+    ) -> AnalysisSnapshot {
+        AnalysisSnapshot(
+            session: session,
+            recommendation: recommendation ?? self.recommendation,
+            simpleDecision: simpleDecision ?? self.simpleDecision,
+            roadmap: roadmap,
+            evComparison: evComparison,
+            nextHandForecast: nextHandForecast,
+            handHistory: handHistory,
+            risk: risk,
+            riskManagement: riskManagement,
+            geminiAdvisor: geminiAdvisor
+        )
+    }
 }
 
 public struct VisionFrameResponse: Codable, Sendable {
     public let ok: Bool
     public let state: String?
     public let sessionId: String?
-    public let game: DetectedGameInfo?
+    public let table: DetectedTableInfo?
     public let analysis: AnalysisSnapshot?
 }
 
@@ -662,13 +672,13 @@ public struct SessionAnalysisResponse: Codable, Sendable {
     public let session: SessionInfo?
     public let recommendation: RecommendationPayload?
     public let simpleDecision: SimpleDecisionPayload?
-    public let scatterBonus: ScatterBonusMetrics?
-    public let rtpVolatility: RtpVolatilityMetrics?
+    public let roadmap: RoadmapSummaryPayload?
+    public let evComparison: EvComparisonPayload?
+    public let nextHandForecast: NextHandForecastPayload?
+    public let handHistory: [HandOutcomeItem]?
     public let risk: RiskMetrics?
     public let riskManagement: RiskMetrics?
-    public let perSymbolStats: [SymbolWinStatPayload]?
-    public let spinHistory: [SpinOutcomeItem]?
-    public let nextSpinForecast: NextSpinForecastPayload?
+    public let geminiAdvisor: GeminiAdvisorPayload?
     public let analysis: AnalysisSnapshot?
 
     public func resolvedSnapshot() -> AnalysisSnapshot {
@@ -677,24 +687,24 @@ public struct SessionAnalysisResponse: Codable, Sendable {
                 session: analysis.session ?? session,
                 recommendation: analysis.recommendation ?? recommendation,
                 simpleDecision: analysis.resolvedSimpleDecision ?? simpleDecision ?? recommendation?.simpleDecision,
-                scatterBonus: analysis.scatterBonus ?? scatterBonus,
-                rtpVolatility: analysis.rtpVolatility ?? rtpVolatility,
+                roadmap: analysis.roadmap ?? roadmap,
+                evComparison: analysis.evComparison ?? evComparison,
+                nextHandForecast: analysis.nextHandForecast ?? nextHandForecast,
+                handHistory: analysis.handHistory ?? handHistory,
                 risk: analysis.resolvedRisk ?? risk ?? riskManagement,
-                perSymbolStats: analysis.perSymbolStats ?? perSymbolStats,
-                spinHistory: analysis.spinHistory ?? spinHistory,
-                nextSpinForecast: analysis.nextSpinForecast ?? nextSpinForecast
+                geminiAdvisor: analysis.geminiAdvisor ?? geminiAdvisor
             )
         }
         return AnalysisSnapshot(
             session: session,
             recommendation: recommendation,
             simpleDecision: simpleDecision ?? recommendation?.simpleDecision,
-            scatterBonus: scatterBonus,
-            rtpVolatility: rtpVolatility,
+            roadmap: roadmap,
+            evComparison: evComparison,
+            nextHandForecast: nextHandForecast,
+            handHistory: handHistory,
             risk: risk ?? riskManagement,
-            perSymbolStats: perSymbolStats,
-            spinHistory: spinHistory,
-            nextSpinForecast: nextSpinForecast
+            geminiAdvisor: geminiAdvisor
         )
     }
 }

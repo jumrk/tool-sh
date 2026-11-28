@@ -1,8 +1,9 @@
 #if canImport(SwiftUI)
 import SwiftUI
 
-/// SwiftUI live observation dashboard for iPhone & Companion view.
-/// Responsive down to 375pt iPhone portrait widths and landscape orientation.
+/// SwiftUI live Baccarat AI observation dashboard for iPhone & Companion view.
+/// Surfaces Table + Shoe/Hand + Balance + Bet header, 3-Card Quick Decision Hero,
+/// Bead Plate + Big Road + 3 Derived Roads, Next-Hand 8-Deck Probabilities, and Hand History.
 public struct DashboardOverlayView: View {
     public let snapshot: AnalysisSnapshot
     public let isStreaming: Bool
@@ -16,11 +17,11 @@ public struct DashboardOverlayView: View {
         VStack(alignment: .leading, spacing: 12) {
             headerRow
             quickDecisionHero
-            nextSpinForecastCard
-            perSymbolStatsCard
-            spinHistoryCard
-            scatterSection
-            rtpAndRiskSection
+            geminiAdvisorCard
+            nextHandForecastCard
+            roadmapCard
+            handHistoryCard
+            riskSection
             disclaimerBanner
         }
         .padding(14)
@@ -55,12 +56,12 @@ public struct DashboardOverlayView: View {
                 }
 
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("SLOT INTEL • iPHONE OBSERVER (READ-ONLY)")
+                    Text("SLOT INTEL • BACCARAT AI (CHỈ QUAN SÁT)")
                         .font(.caption2.weight(.bold))
                         .foregroundColor(.gray)
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
-                    Text(snapshot.session?.gameName ?? "Chưa nhận diện trò chơi")
+                    Text(snapshot.session?.resolvedTableName ?? "Chưa nhận diện bàn Baccarat")
                         .font(.headline)
                         .foregroundColor(.white)
                         .lineLimit(2)
@@ -71,7 +72,7 @@ public struct DashboardOverlayView: View {
                     Circle()
                         .fill(isStreaming ? Color.green : Color.orange)
                         .frame(width: 8, height: 8)
-                    Text("\(snapshot.session?.resolvedSpinCount ?? 0) vòng")
+                    Text("\(snapshot.session?.resolvedHandCount ?? 0) ván")
                         .font(.caption.weight(.semibold))
                         .foregroundColor(.white.opacity(0.85))
                         .lineLimit(1)
@@ -97,20 +98,20 @@ public struct DashboardOverlayView: View {
     private var quickDecisionHero: some View {
         let rec = snapshot.recommendation
         let simple = snapshot.resolvedSimpleDecision
-        let betAction = simple?.betAction ?? (rec?.parsedStatus.rawValue ?? RecommendationStatus.keep.rawValue)
+        let betAction = simple?.betAction ?? (rec?.parsedStatus.rawValue ?? RecommendationStatus.pauseObserve.rawValue)
         let recAmount = simple?.recommendedBetAmount ?? rec?.suggestedBet ?? rec?.currentBet
         let minSafe = simple?.safeBetRange?.min
         let maxSafe = simple?.safeBetRange?.max
-        let buyDecision = simple?.buyBonusDecision ?? "CHƯA ĐỦ DỮ LIỆU MUA HŨ"
-        let reasonText = simple?.plainReason ?? rec?.reason ?? "Đang thu thập vòng quay để tính khuyến nghị."
+        let evSummary = simple?.evSummary ?? "EV: B -1.06% | P -1.24% | Tránh Hòa (-14.36%)"
+        let reasonText = simple?.plainReason ?? rec?.reason ?? "Ưu tiên Nhà Cái (1.06% House Edge) hoặc đứng ngoài giữ vốn."
 
         return VStack(alignment: .leading, spacing: 8) {
-            Text("QUYẾT ĐỊNH NHANH CHO BẠN")
+            Text("QUYẾT ĐỊNH NHANH BACCARAT")
                 .font(.caption2.weight(.bold))
                 .foregroundColor(.cyan)
 
             VStack(alignment: .leading, spacing: 4) {
-                Text("1. Nâng / Giảm / Giữ / Dừng?")
+                Text("1. Đặt Nhà Cái / Nhà Con / Đứng ngoài?")
                     .font(.caption2)
                     .foregroundColor(.white.opacity(0.75))
                 Text(betAction)
@@ -120,7 +121,7 @@ public struct DashboardOverlayView: View {
                     .minimumScaleFactor(0.8)
                     .frame(maxWidth: .infinity, alignment: .center)
                     .padding(.vertical, 8)
-                    .background(colorForAction(betAction, fallbackStatus: rec?.parsedStatus ?? .keep))
+                    .background(colorForAction(betAction, fallbackStatus: rec?.parsedStatus ?? .pauseObserve))
                     .cornerRadius(10)
                 Text(reasonText)
                     .font(.caption)
@@ -130,7 +131,7 @@ public struct DashboardOverlayView: View {
 
             HStack(spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("2. Quay bao nhiêu / vòng?")
+                    Text("2. Đặt bao nhiêu tiền / ván?")
                         .font(.caption2)
                         .foregroundColor(.white.opacity(0.75))
                         .lineLimit(1)
@@ -143,7 +144,7 @@ public struct DashboardOverlayView: View {
                 }
                 Spacer(minLength: 6)
                 VStack(alignment: .trailing, spacing: 2) {
-                    Text("Vùng an toàn")
+                    Text("Vùng an toàn (≤2% vốn)")
                         .font(.caption2)
                         .foregroundColor(.white.opacity(0.65))
                     Text("\(StateFormatter.formatCurrency(minSafe)) – \(StateFormatter.formatCurrency(maxSafe))")
@@ -158,23 +159,18 @@ public struct DashboardOverlayView: View {
             .cornerRadius(10)
 
             VStack(alignment: .leading, spacing: 3) {
-                Text("3. Mua hay Không mua Hũ?")
+                Text("3. So sánh EV & Cảnh báo Cửa Hòa")
                     .font(.caption2)
                     .foregroundColor(.white.opacity(0.75))
-                HStack(spacing: 6) {
-                    Text(buyDecision)
-                        .font(.subheadline.weight(.bold))
-                        .foregroundColor(colorForBuyBonus(buyDecision))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.75)
-                    Spacer(minLength: 4)
-                    if let maxBuy = simple?.maxSafeBuyPrice, maxBuy > 0 {
-                        Text("Tối đa \(StateFormatter.formatCurrency(maxBuy))")
-                            .font(.caption)
-                            .foregroundColor(.white.opacity(0.8))
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.8)
-                    }
+                Text(evSummary)
+                    .font(.caption.weight(.bold))
+                    .foregroundColor(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let tieWarn = snapshot.evComparison?.tieWarning {
+                    Text(tieWarn)
+                        .font(.caption2)
+                        .foregroundColor(.red.opacity(0.9))
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
             .padding(10)
@@ -184,55 +180,197 @@ public struct DashboardOverlayView: View {
     }
 
     @ViewBuilder
-    private var nextSpinForecastCard: some View {
-        if let forecast = snapshot.nextSpinForecast {
+    private var geminiAdvisorCard: some View {
+        if let gemini = snapshot.geminiAdvisor {
             VStack(alignment: .leading, spacing: 6) {
-                Text("DỰ ĐOÁN LƯỢT TIẾP THEO (THỰC NGHIỆM)")
-                    .font(.caption2.weight(.bold))
-                    .foregroundColor(.cyan)
-
-                HStack(spacing: 8) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Xác suất có ăn")
-                            .font(.caption2)
-                            .foregroundColor(.white.opacity(0.7))
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.8)
-                        Text(StateFormatter.formatPercentage(forecast.estimatedWinProbPct))
-                            .font(.headline.weight(.bold))
-                            .foregroundColor(.green)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.8)
-                    }
+                HStack(spacing: 6) {
+                    Image(systemName: "sparkles")
+                        .font(.caption.weight(.bold))
+                        .foregroundColor(.purple)
+                    Text("CỐ VẤN AI GEMINI")
+                        .font(.caption2.weight(.bold))
+                        .foregroundColor(.purple)
                     Spacer(minLength: 4)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Xác suất Scatter")
-                            .font(.caption2)
-                            .foregroundColor(.white.opacity(0.7))
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.8)
-                        Text(StateFormatter.formatPercentage(forecast.estimatedScatterProbPct))
-                            .font(.headline.weight(.bold))
-                            .foregroundColor(.yellow)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.8)
-                    }
-                    Spacer(minLength: 4)
-                    VStack(alignment: .trailing, spacing: 2) {
-                        Text("Brier")
-                            .font(.caption2)
-                            .foregroundColor(.white.opacity(0.7))
-                        Text(forecast.calibrationBrierScore.map { String(format: "%.3f", $0) } ?? "--")
-                            .font(.subheadline.weight(.semibold))
+                    if let side = gemini.suggestedSide, gemini.enabled {
+                        Text("\(side == "P" ? "P" : "B") • \(StateFormatter.formatConfidence(gemini.confidence))")
+                            .font(.caption2.weight(.bold))
                             .foregroundColor(.white)
-                            .lineLimit(1)
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 2)
+                            .background(side == "P" ? Color.blue.opacity(0.8) : Color.red.opacity(0.8))
+                            .cornerRadius(5)
+                    } else if let st = gemini.status {
+                        Text(st.uppercased())
+                            .font(.caption2.weight(.bold))
+                            .foregroundColor(.orange)
                     }
                 }
 
-                if let note = forecast.uncertaintyNote {
+                if let model = gemini.model, !model.isEmpty {
+                    Text("Model: \(model) • Trạng thái: \(gemini.status ?? "ready")")
+                        .font(.caption2)
+                        .foregroundColor(.white.opacity(0.65))
+                        .lineLimit(1)
+                }
+
+                if let pattern = gemini.patternRead, !pattern.isEmpty {
+                    Text("Đọc cầu: \(pattern)")
+                        .font(.caption.weight(.semibold))
+                        .foregroundColor(.cyan)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                if let reason = gemini.vietnameseReason, !reason.isEmpty {
+                    Text("Lý do: \(reason)")
+                        .font(.caption)
+                        .foregroundColor(.white.opacity(0.88))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                Text(gemini.caution?.isEmpty == false ? "\(gemini.caution!) • Không đảm bảo trúng" : "Không đảm bảo trúng — chỉ hỗ trợ đọc cầu & EV.")
+                    .font(.caption2)
+                    .foregroundColor(.orange.opacity(0.9))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(10)
+            .background(Color.purple.opacity(0.10))
+            .cornerRadius(10)
+            .overlay(
+                RoundedRectangle(cornerRadius: 10)
+                    .stroke(Color.purple.opacity(0.35), lineWidth: 1)
+            )
+        } else {
+            HStack(spacing: 6) {
+                Image(systemName: "sparkles")
+                    .font(.caption)
+                    .foregroundColor(.purple.opacity(0.8))
+                Text("Cố vấn AI Gemini: Vào Cài đặt → Trợ lý AI Gemini để nhập key & bật phân tích cầu.")
+                    .font(.caption2)
+                    .foregroundColor(.white.opacity(0.65))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(9)
+            .background(Color.white.opacity(0.04))
+            .cornerRadius(10)
+        }
+    }
+
+    @ViewBuilder
+    private var nextHandForecastCard: some View {
+        let forecast = snapshot.nextHandForecast ?? NextHandForecastPayload()
+        VStack(alignment: .leading, spacing: 6) {
+            Text("DỰ ĐOÁN XÁC SUẤT VÁN TỚI (8 BỘ BÀI)")
+                .font(.caption2.weight(.bold))
+                .foregroundColor(.cyan)
+
+            HStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Nhà Cái (B)")
+                        .font(.caption2)
+                        .foregroundColor(.white.opacity(0.7))
+                    Text(StateFormatter.formatPercentage(forecast.bankerProbPct))
+                        .font(.headline.weight(.bold))
+                        .foregroundColor(.red)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                }
+                Spacer(minLength: 4)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Nhà Con (P)")
+                        .font(.caption2)
+                        .foregroundColor(.white.opacity(0.7))
+                    Text(StateFormatter.formatPercentage(forecast.playerProbPct))
+                        .font(.headline.weight(.bold))
+                        .foregroundColor(.blue)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                }
+                Spacer(minLength: 4)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Hòa (T)")
+                        .font(.caption2)
+                        .foregroundColor(.white.opacity(0.7))
+                    Text(StateFormatter.formatPercentage(forecast.tieProbPct))
+                        .font(.headline.weight(.bold))
+                        .foregroundColor(.green)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                }
+                Spacer(minLength: 4)
+                VStack(alignment: .trailing, spacing: 2) {
+                    Text("Brier")
+                        .font(.caption2)
+                        .foregroundColor(.white.opacity(0.7))
+                    Text(forecast.calibrationBrierScore.map { String(format: "%.3f", $0) } ?? "--")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundColor(.white)
+                        .lineLimit(1)
+                }
+            }
+
+            if let note = forecast.uncertaintyNote {
+                Text(note)
+                    .font(.caption2)
+                    .foregroundColor(.white.opacity(0.68))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(10)
+        .background(Color.white.opacity(0.05))
+        .cornerRadius(10)
+    }
+
+    @ViewBuilder
+    private var roadmapCard: some View {
+        if let road = snapshot.roadmap {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("BẢNG CẦU TRỰC QUAN (BEAD PLATE & 3 ĐƯỜNG PHỤ)")
+                    .font(.caption2.weight(.bold))
+                    .foregroundColor(.yellow)
+
+                HStack(spacing: 10) {
+                    Text("B: \(road.bankerCount)")
+                        .font(.caption.weight(.bold))
+                        .foregroundColor(.red)
+                    Text("P: \(road.playerCount)")
+                        .font(.caption.weight(.bold))
+                        .foregroundColor(.blue)
+                    Text("T: \(road.tieCount)")
+                        .font(.caption.weight(.bold))
+                        .foregroundColor(.green)
+                    Spacer()
+                    if let side = road.currentStreakSide, road.currentStreakLength > 0 {
+                        Text("Bệt \(side) × \(road.currentStreakLength)")
+                            .font(.caption.weight(.semibold))
+                            .foregroundColor(.yellow)
+                    }
+                }
+
+                if !road.beadPlate.isEmpty {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 4) {
+                            ForEach(Array(road.beadPlate.suffix(18).enumerated()), id: \.offset) { _, sym in
+                                Text(sym)
+                                    .font(.caption2.weight(.bold))
+                                    .foregroundColor(.white)
+                                    .frame(width: 20, height: 20)
+                                    .background(sym == "B" ? Color.red : (sym == "P" ? Color.blue : Color.green))
+                                    .clipShape(Circle())
+                            }
+                        }
+                    }
+                }
+
+                Text("Big Eye: \(road.bigEyeBoy.suffix(8).joined()) • Small: \(road.smallRoad.suffix(8).joined()) • Cockroach: \(road.cockroachPig.suffix(8).joined())")
+                    .font(.caption2)
+                    .foregroundColor(.white.opacity(0.75))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+
+                if let note = road.patternNote {
                     Text(note)
                         .font(.caption2)
-                        .foregroundColor(.white.opacity(0.68))
+                        .foregroundColor(.cyan.opacity(0.85))
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -243,88 +381,34 @@ public struct DashboardOverlayView: View {
     }
 
     @ViewBuilder
-    private var perSymbolStatsCard: some View {
-        let stats = snapshot.perSymbolStats ?? []
-        if !stats.isEmpty {
-            VStack(alignment: .leading, spacing: 6) {
-                Text("TỈ LỆ ĂN CỦA TỪNG HÌNH ẢNH TRONG GAME")
-                    .font(.caption2.weight(.bold))
-                    .foregroundColor(.yellow)
-
-                ForEach(Array(stats.prefix(8).enumerated()), id: \.offset) { _, item in
-                    HStack(spacing: 6) {
-                        Circle()
-                            .fill(colorFromHex(item.colorHex))
-                            .frame(width: 9, height: 9)
-                        Text(item.symbol)
-                            .font(.caption.weight(.semibold))
-                            .foregroundColor(.white)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.8)
-                        Spacer(minLength: 4)
-                        Text("\(item.appearances)l")
-                            .font(.caption2)
-                            .foregroundColor(.white.opacity(0.75))
-                            .lineLimit(1)
-                        Text("Ăn \(String(format: "%.0f%%", item.winRateWhenPresentPct))")
-                            .font(.caption.weight(.bold))
-                            .foregroundColor(item.winRateWhenPresentPct >= 35 ? .green : .orange)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.8)
-                        Text("TB \(StateFormatter.formatCurrency(item.avgWinWhenPresent))")
-                            .font(.caption2)
-                            .foregroundColor(.mint)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.8)
-                    }
-                }
-            }
-            .padding(10)
-            .background(Color.white.opacity(0.05))
-            .cornerRadius(10)
-        }
-    }
-
-    @ViewBuilder
-    private var spinHistoryCard: some View {
-        let history = snapshot.spinHistory ?? []
+    private var handHistoryCard: some View {
+        let history = snapshot.handHistory ?? []
         if !history.isEmpty {
-            VStack(alignment: .leading, spacing: 8) {
-                Text("LỊCH SỬ TỪNG VÒNG QUAY")
+            VStack(alignment: .leading, spacing: 6) {
+                Text("LỊCH SỬ TỪNG VÁN BACCARAT")
                     .font(.caption2.weight(.bold))
                     .foregroundColor(.mint)
 
-                ForEach(Array(history.prefix(10).enumerated()), id: \.offset) { _, spin in
-                    VStack(alignment: .leading, spacing: 2) {
-                        HStack(spacing: 6) {
-                            Text("#\(spin.spinIndex) • \(spin.outcomeLabel)")
-                                .font(.caption.weight(.bold))
-                                .foregroundColor(spin.netAmount > 0 ? .green : (spin.winAmount > 0 ? .yellow : .red))
-                                .lineLimit(1)
-                            Spacer(minLength: 4)
-                            Text("Lãi/Lỗ: \(spin.netAmount >= 0 ? "+" : "")\(StateFormatter.formatCurrency(spin.netAmount))")
-                                .font(.caption2.weight(.semibold))
-                                .foregroundColor(spin.netAmount >= 0 ? .green : .orange)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.8)
-                        }
-                        HStack(spacing: 6) {
-                            Text("Cược \(StateFormatter.formatCurrency(spin.betAmount)) → Ăn \(StateFormatter.formatCurrency(spin.winAmount))")
+                ForEach(Array(history.prefix(10).enumerated()), id: \.offset) { _, hand in
+                    HStack(spacing: 6) {
+                        Text("#\(hand.handIndex) • Ra \(hand.outcome)")
+                            .font(.caption.weight(.bold))
+                            .foregroundColor(hand.outcome == "B" ? .red : (hand.outcome == "P" ? .blue : .green))
+                            .lineLimit(1)
+                        if let betSide = hand.betSide {
+                            Text("(Đặt \(betSide))")
                                 .font(.caption2)
-                                .foregroundColor(.white.opacity(0.85))
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.8)
-                            Spacer(minLength: 4)
-                            if let symSummary = spin.symbolsSummary, !symSummary.isEmpty {
-                                Text(symSummary)
-                                    .font(.caption2)
-                                    .foregroundColor(.white.opacity(0.62))
-                                    .lineLimit(1)
-                                    .minimumScaleFactor(0.75)
-                            }
+                                .foregroundColor(.white.opacity(0.75))
                         }
+                        Spacer(minLength: 4)
+                        Text(hand.outcomeLabel)
+                            .font(.caption2.weight(.bold))
+                            .foregroundColor(hand.netAmount > 0 ? .green : (hand.netAmount < 0 ? .orange : .white))
+                        Text("\(hand.netAmount >= 0 ? "+" : "")\(StateFormatter.formatCurrency(hand.netAmount))")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundColor(hand.netAmount >= 0 ? .green : .orange)
+                            .lineLimit(1)
                     }
-                    .padding(.vertical, 2)
                 }
             }
             .padding(10)
@@ -333,36 +417,16 @@ public struct DashboardOverlayView: View {
         }
     }
 
-    private var scatterSection: some View {
-        let scatter = snapshot.scatterBonus
-        return VStack(alignment: .leading, spacing: 4) {
-            Text("Thống kê Scatter & Kiểm định giả thuyết")
-                .font(.caption.weight(.semibold))
-                .foregroundColor(.yellow)
-            Text("Scatter: \(scatter?.resolvedScatterCount ?? 0) • Chuỗi chưa thấy: \(scatter?.spinsSinceLastScatter ?? 0) vòng")
-                .font(.caption)
-                .foregroundColor(.white)
-            Text(scatter?.resolvedVerdict ?? "RNG độc lập — không khẳng định 'sắp nổ Scatter'.")
-                .font(.caption2)
-                .foregroundColor(.cyan.opacity(0.9))
-                .fixedSize(horizontal: false, vertical: true)
-        }
-    }
-
-    private var rtpAndRiskSection: some View {
-        let rtp = snapshot.rtpVolatility
+    private var riskSection: some View {
         let risk = snapshot.resolvedRisk
         return VStack(alignment: .leading, spacing: 4) {
-            Text("RTP: \(StateFormatter.formatPercentage(rtp?.resolvedObservedRtpPercent)) / \(StateFormatter.formatPercentage(rtp?.resolvedTheoreticalRtpPercent)) | Tin cậy: \(StateFormatter.formatConfidence(snapshot.recommendation?.confidence))")
+            Text("Độ tin cậy: \(StateFormatter.formatConfidence(snapshot.recommendation?.confidence)) | Mẫu: \(snapshot.recommendation?.dataAdequacy ?? "Chưa đủ")")
                 .font(.caption)
                 .foregroundColor(.mint)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
-            Text("Độ đủ mẫu: \(rtp?.sampleAdequacy ?? snapshot.recommendation?.dataAdequacy ?? "Chưa đủ mẫu")")
-                .font(.caption2)
-                .foregroundColor(.white.opacity(0.75))
             if let warning = risk?.resolvedWarning ?? snapshot.recommendation?.expectedRisk {
-                Text("Cảnh báo rủi ro: \(warning)")
+                Text("Quản trị vốn: \(warning)")
                     .font(.caption.weight(.semibold))
                     .foregroundColor(risk?.isStopTriggered == true ? .red : .orange)
                     .fixedSize(horizontal: false, vertical: true)
@@ -371,48 +435,23 @@ public struct DashboardOverlayView: View {
     }
 
     private var disclaimerBanner: some View {
-        Text("Quan sát màn hình chỉ đọc theo quyền hệ thống. Các vòng quay RNG độc lập; công cụ không tự đặt cược.")
+        Text("Công cụ chỉ quan sát màn hình — không tự đặt cược, không gấp thếp Martingale, và không đảm bảo thắng chắc chắn.")
             .font(.caption2)
             .foregroundColor(.gray)
             .fixedSize(horizontal: false, vertical: true)
     }
 
     private func colorForAction(_ action: String, fallbackStatus: RecommendationStatus) -> Color {
-        switch action {
-        case "NÂNG TIỀN": return Color.green
-        case "GIẢM TIỀN": return Color.orange
-        case "DỪNG CHƠI": return Color.red
-        case "GIỮ NGUYÊN": return Color.blue
-        default:
-            switch fallbackStatus {
-            case .keep: return Color.blue
-            case .reduceBet: return Color.orange
-            case .considerIncrease: return Color.green
-            case .doNotBuyBonus: return Color.purple
-            case .stopSession: return Color.red
-            }
-        }
-    }
-
-    private func colorForBuyBonus(_ decision: String) -> Color {
-        switch decision {
-        case "CÓ THỂ CÂN NHẮC MUA HŨ": return .green
-        case "KHÔNG NÊN MUA HŨ": return .red
-        case "GAME KHÔNG CÓ MUA HŨ": return .gray
-        default: return .purple
-        }
-    }
-
-    private func colorFromHex(_ hex: String?) -> Color {
-        switch hex?.uppercased() {
-        case "#FACC15": return .yellow
-        case "#EF4444": return .red
-        case "#22C55E": return .green
-        case "#3B82F6": return .blue
-        case "#A855F7": return .purple
-        case "#F97316": return .orange
-        case "#22D3EE": return .cyan
-        default: return Color.white.opacity(0.75)
+        let upper = action.uppercased()
+        if upper.contains("DỪNG") { return Color.red }
+        if upper.contains("NHÀ CÁI") || upper.contains("(B)") { return Color(red: 0.78, green: 0.18, blue: 0.22) }
+        if upper.contains("NHÀ CON") || upper.contains("(P)") { return Color(red: 0.14, green: 0.42, blue: 0.85) }
+        if upper.contains("ĐỨNG NGOÀI") || upper.contains("QUAN SÁT") { return Color.orange }
+        switch fallbackStatus {
+        case .betBanker: return Color(red: 0.78, green: 0.18, blue: 0.22)
+        case .betPlayer: return Color(red: 0.14, green: 0.42, blue: 0.85)
+        case .pauseObserve: return Color.orange
+        case .stopSession: return Color.red
         }
     }
 }

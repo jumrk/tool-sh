@@ -22,8 +22,8 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
 /**
- * Read-only floating telemetry card using TYPE_APPLICATION_OVERLAY.
- * Configured with FLAG_NOT_FOCUSABLE | FLAG_NOT_TOUCHABLE so touches pass directly to the game.
+ * Read-only floating Baccarat AI telemetry card using TYPE_APPLICATION_OVERLAY.
+ * Configured with FLAG_NOT_FOCUSABLE | FLAG_NOT_TOUCHABLE so touches pass directly to the table.
  */
 class GameOverlayService : Service() {
 
@@ -36,10 +36,11 @@ class GameOverlayService : Service() {
     private var windowManager: WindowManager? = null
     private var overlayRoot: LinearLayout? = null
 
-    private lateinit var gameTitleView: TextView
+    private lateinit var tableTitleView: TextView
     private lateinit var statusBadgeView: TextView
-    private lateinit var scatterView: TextView
-    private lateinit var rtpView: TextView
+    private lateinit var evView: TextView
+    private lateinit var roadmapView: TextView
+    private lateinit var forecastView: TextView
     private lateinit var riskView: TextView
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -74,44 +75,50 @@ class GameOverlayService : Service() {
         }
 
         val header = TextView(this).apply {
-            text = "SLOT INTEL • READ-ONLY"
+            text = "SLOT INTEL • BACCARAT AI (READ-ONLY)"
             textSize = 10f
             setTextColor(Color.LTGRAY)
         }
-        gameTitleView = TextView(this).apply {
-            text = "Chưa nhận diện trò chơi"
+        tableTitleView = TextView(this).apply {
+            text = "Bàn Baccarat • 0 ván"
             textSize = 13f
             setTextColor(Color.WHITE)
         }
         statusBadgeView = TextView(this).apply {
-            text = RecommendationStatus.KEEP.label
+            text = "ĐẶT NHÀ CÁI (B)"
             textSize = 14f
             gravity = Gravity.CENTER
             setPadding(12, 8, 12, 8)
             setTextColor(Color.WHITE)
-            setBackgroundColor(Color.rgb(37, 99, 235))
+            setBackgroundColor(Color.rgb(199, 46, 56))
         }
-        scatterView = TextView(this).apply {
-            text = "Scatter: 0 | Chuỗi chưa thấy: 0 vòng"
+        evView = TextView(this).apply {
+            text = "EV: B -1.06% | P -1.24% | Tránh Hòa (-14.36%)"
+            textSize = 10.5f
+            setTextColor(Color.rgb(251, 146, 60))
+        }
+        roadmapView = TextView(this).apply {
+            text = "Bảng cầu: B 0 / P 0 / T 0"
             textSize = 11f
             setTextColor(Color.YELLOW)
         }
-        rtpView = TextView(this).apply {
-            text = "RTP: -- | Mẫu: Chưa đủ"
+        forecastView = TextView(this).apply {
+            text = "8 bộ bài: B 45.86% | P 44.62% | T 9.52%"
             textSize = 11f
             setTextColor(Color.CYAN)
         }
         riskView = TextView(this).apply {
-            text = "Rủi ro: Theo dõi ngân sách • RNG độc lập"
+            text = "Quản trị vốn: An toàn • Không Martingale"
             textSize = 10.5f
             setTextColor(Color.rgb(253, 186, 116))
         }
 
         container.addView(header)
-        container.addView(gameTitleView)
+        container.addView(tableTitleView)
         container.addView(statusBadgeView)
-        container.addView(scatterView)
-        container.addView(rtpView)
+        container.addView(evView)
+        container.addView(roadmapView)
+        container.addView(forecastView)
         container.addView(riskView)
 
         val overlayType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -138,27 +145,33 @@ class GameOverlayService : Service() {
     }
 
     private fun renderSnapshot(snapshot: AnalysisSnapshot) {
-        val gameName = snapshot.session?.gameName ?: "Chưa nhận diện"
-        val spins = snapshot.session?.totalSpins ?: 0
-        gameTitleView.text = "$gameName • $spins vòng"
+        val tableName = snapshot.session?.tableName ?: "Chưa nhận diện bàn"
+        val hands = snapshot.session?.totalHands ?: 0
+        tableTitleView.text = "$tableName • $hands ván"
 
-        val status = snapshot.recommendation.status
-        statusBadgeView.text = status.label
-        statusBadgeView.setBackgroundColor(statusColor(status))
+        val action = snapshot.simpleDecision.betAction
+        val betAmt = snapshot.simpleDecision.recommendedBetAmount?.toInt() ?: 0
+        statusBadgeView.text = if (betAmt > 0) "$action • ${betAmt}đ" else action
+        statusBadgeView.setBackgroundColor(statusColor(snapshot.recommendation.status, action))
 
-        scatterView.text = "Scatter: ${snapshot.scatterBonus.scatterCount} | Chưa thấy: ${snapshot.scatterBonus.spinsSinceLastScatter} vòng"
-        val obsRtp = snapshot.rtpVolatility.observedRtp?.let { String.format("%.2f%%", it) } ?: "--"
-        val theoRtp = snapshot.rtpVolatility.theoreticalRtp?.let { String.format("%.2f%%", it) } ?: "--"
-        rtpView.text = "RTP: $obsRtp / $theoRtp • ${snapshot.rtpVolatility.sampleAdequacy}"
-        riskView.text = "Rủi ro: ${snapshot.risk.warning}"
+        evView.text = snapshot.simpleDecision.evSummary
+        val r = snapshot.roadmap
+        val streak = r.currentStreakSide?.let { " • Bệt ${it}x${r.currentStreakLength}" } ?: ""
+        roadmapView.text = "Bảng cầu: B ${r.bankerCount} / P ${r.playerCount} / T ${r.tieCount}$streak"
+
+        val f = snapshot.nextHandForecast
+        forecastView.text = String.format("Xác suất: B %.2f%% | P %.2f%% | T %.2f%%", f.bankerProbPct, f.playerProbPct, f.tieProbPct)
+        riskView.text = "Vốn: ${snapshot.risk.warning}"
     }
 
-    private fun statusColor(status: RecommendationStatus): Int = when (status) {
-        RecommendationStatus.KEEP -> Color.rgb(37, 99, 235)
-        RecommendationStatus.REDUCE_BET -> Color.rgb(217, 119, 6)
-        RecommendationStatus.CONSIDER_INCREASE -> Color.rgb(22, 163, 74)
-        RecommendationStatus.DO_NOT_BUY_BONUS -> Color.rgb(147, 51, 234)
-        RecommendationStatus.STOP_SESSION -> Color.rgb(220, 38, 38)
+    private fun statusColor(status: RecommendationStatus, action: String): Int {
+        val upper = action.uppercase()
+        return when {
+            upper.contains("DỪNG") || status == RecommendationStatus.STOP_SESSION -> Color.rgb(220, 38, 38)
+            upper.contains("NHÀ CÁI") || upper.contains("(B)") || status == RecommendationStatus.BET_BANKER -> Color.rgb(199, 46, 56)
+            upper.contains("NHÀ CON") || upper.contains("(P)") || status == RecommendationStatus.BET_PLAYER -> Color.rgb(37, 99, 235)
+            else -> Color.rgb(217, 119, 6)
+        }
     }
 
     override fun onDestroy() {

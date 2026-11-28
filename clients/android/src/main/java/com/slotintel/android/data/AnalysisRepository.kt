@@ -1,13 +1,16 @@
 package com.slotintel.android.data
 
 import com.slotintel.android.model.AnalysisSnapshot
-import com.slotintel.android.model.DetectedGameInfo
+import com.slotintel.android.model.DetectedTableInfo
+import com.slotintel.android.model.EvComparisonInfo
+import com.slotintel.android.model.NextHandForecastInfo
 import com.slotintel.android.model.RecommendationInfo
 import com.slotintel.android.model.RecommendationStatus
 import com.slotintel.android.model.RiskInfo
-import com.slotintel.android.model.RtpVolatilityInfo
-import com.slotintel.android.model.ScatterBonusInfo
+import com.slotintel.android.model.RoadmapInfo
+import com.slotintel.android.model.SafeBetRange
 import com.slotintel.android.model.SessionInfo
+import com.slotintel.android.model.SimpleDecisionInfo
 import com.slotintel.android.model.VisionFrameRequest
 import com.slotintel.android.model.VisionFrameResponse
 import kotlinx.coroutines.Dispatchers
@@ -16,6 +19,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedReader
 import java.io.InputStreamReader
@@ -142,13 +146,12 @@ class AnalysisRepository(
     companion object {
         fun parseVisionFrameResponse(jsonString: String): VisionFrameResponse {
             val root = JSONObject(jsonString)
-            val gameObj = root.optJSONObject("game")
-            val game = gameObj?.let {
-                DetectedGameInfo(
-                    gameId = it.optStringOrNull("gameId"),
-                    gameName = it.optStringOrNull("gameName"),
+            val tableObj = root.optJSONObject("table") ?: root.optJSONObject("game")
+            val table = tableObj?.let {
+                DetectedTableInfo(
+                    tableId = it.optStringOrNull("tableId") ?: it.optStringOrNull("gameId"),
+                    tableName = it.optStringOrNull("tableName") ?: it.optStringOrNull("gameName"),
                     provider = it.optStringOrNull("provider"),
-                    layout = it.optStringOrNull("layout"),
                     confidence = if (it.has("confidence") && !it.isNull("confidence")) it.optDouble("confidence") else null
                 )
             }
@@ -159,7 +162,7 @@ class AnalysisRepository(
                 ok = root.optBoolean("ok", false),
                 state = root.optStringOrNull("state"),
                 sessionId = root.optStringOrNull("sessionId"),
-                game = game,
+                table = table,
                 analysis = analysis
             )
         }
@@ -170,16 +173,20 @@ class AnalysisRepository(
 
             val sessionObj = target.optJSONObject("session") ?: root.optJSONObject("session")
             val session = sessionObj?.let {
-                val spins = when {
+                val hands = when {
+                    it.has("totalHands") -> it.optInt("totalHands", 0)
+                    it.has("handCount") -> it.optInt("handCount", 0)
                     it.has("totalSpins") -> it.optInt("totalSpins", 0)
-                    it.has("spinCount") -> it.optInt("spinCount", 0)
                     else -> 0
                 }
                 SessionInfo(
                     sessionId = it.optStringOrNull("sessionId"),
-                    gameId = it.optStringOrNull("gameId"),
-                    gameName = it.optStringOrNull("gameName"),
-                    totalSpins = spins
+                    tableId = it.optStringOrNull("tableId") ?: it.optStringOrNull("gameId"),
+                    tableName = it.optStringOrNull("tableName") ?: it.optStringOrNull("gameName"),
+                    shoeId = it.optStringOrNull("shoeId"),
+                    totalHands = hands,
+                    currentBankroll = it.optDoubleOrNull("currentBankroll"),
+                    currentBet = it.optDoubleOrNull("currentBet")
                 )
             }
 
@@ -204,43 +211,66 @@ class AnalysisRepository(
                 )
             } ?: RecommendationInfo()
 
-            val scatterObj = target.optJSONObject("scatterBonus") ?: root.optJSONObject("scatterBonus")
-            val scatter = scatterObj?.let {
-                val count = if (it.has("scatterCount") && !it.isNull("scatterCount")) {
-                    it.optInt("scatterCount", 0)
-                } else {
-                    it.optInt("totalScatters", 0)
-                }
-                val verdict = it.optStringOrNull("hypothesisVerdict")
-                    ?: it.optJSONObject("hypothesisTest")?.optStringOrNull("verdict")
-                    ?: it.optJSONObject("scatterReadyHypothesis")?.optStringOrNull("verdict")
-                    ?: it.optStringOrNull("verdict")
-                    ?: "Không có bằng chứng 'sắp nổ Scatter' — RNG độc lập."
-                ScatterBonusInfo(
-                    scatterCount = count,
-                    spinsSinceLastScatter = it.optInt("spinsSinceLastScatter", 0),
-                    scattersPerSpin = it.optDoubleOrNull("scattersPerSpin"),
-                    hypothesisVerdict = verdict
+            val simpleObj = target.optJSONObject("simpleDecision")
+                ?: root.optJSONObject("simpleDecision")
+                ?: recObj?.optJSONObject("simpleDecision")
+            val simpleDecision = simpleObj?.let {
+                val rangeObj = it.optJSONObject("safeBetRange")
+                SimpleDecisionInfo(
+                    betSide = it.optStringOrNull("betSide"),
+                    betAction = it.optStringOrNull("betAction") ?: recommendation.status.label,
+                    recommendedBetAmount = it.optDoubleOrNull("recommendedBetAmount") ?: recommendation.suggestedBet,
+                    safeBetRange = rangeObj?.let { r -> SafeBetRange(r.optDoubleOrNull("min"), r.optDoubleOrNull("max")) },
+                    evSummary = it.optStringOrNull("evSummary") ?: "EV: B -1.06% | P -1.24% | Tránh Hòa (-14.36%)",
+                    plainReason = it.optString("plainReason", recommendation.reason)
                 )
-            } ?: ScatterBonusInfo()
+            } ?: SimpleDecisionInfo(
+                betAction = recommendation.status.label,
+                recommendedBetAmount = recommendation.suggestedBet,
+                plainReason = recommendation.reason
+            )
 
-            val rtpObj = target.optJSONObject("rtpVolatility") ?: root.optJSONObject("rtpVolatility")
-            val rtp = rtpObj?.let {
-                val obsPct = it.optDoubleOrNull("observedRtpPct")
-                    ?: it.optDoubleOrNull("observedRtp")?.let { v -> if (v <= 2.0) v * 100.0 else v }
-                val theoPct = it.optDoubleOrNull("theoreticalRtpPct")
-                    ?: it.optDoubleOrNull("theoreticalRtp")?.let { v -> if (v <= 2.0) v * 100.0 else v }
-                val adequacy = it.optStringIfPrimitive("sampleAdequacy")
-                    ?: it.optJSONObject("sampleAdequacy")?.let { sa -> sa.optStringOrNull("label") ?: sa.optStringOrNull("level") }
-                    ?: "Chưa đủ mẫu"
-                RtpVolatilityInfo(
-                    observedRtp = obsPct,
-                    theoreticalRtp = theoPct,
-                    sampleAdequacy = adequacy,
-                    hitRate = it.optDoubleOrNull("hitRate"),
-                    maxDrawdown = it.optDoubleOrNull("maxDrawdown")
+            val roadObj = target.optJSONObject("roadmap") ?: root.optJSONObject("roadmap")
+            val roadmap = roadObj?.let {
+                val streakObj = it.optJSONObject("currentStreak")
+                RoadmapInfo(
+                    bankerCount = it.optInt("bankerCount", 0),
+                    playerCount = it.optInt("playerCount", 0),
+                    tieCount = it.optInt("tieCount", 0),
+                    totalHands = it.optInt("totalHands", 0),
+                    currentStreakSide = it.optStringOrNull("currentStreakSide") ?: streakObj?.optStringOrNull("side"),
+                    currentStreakLength = if (it.has("currentStreakLength")) it.optInt("currentStreakLength", 0) else (streakObj?.optInt("length", 0) ?: 0),
+                    bigEyeBoy = it.optSequenceList("bigEyeBoy"),
+                    smallRoad = it.optSequenceList("smallRoad"),
+                    cockroachPig = it.optSequenceList("cockroachPig"),
+                    patternNote = it.optStringOrNull("patternNote")
+                        ?: "Bẻ cầu hay theo bệt chỉ mô tả quá khứ — không đảm bảo trúng ván sau."
                 )
-            } ?: RtpVolatilityInfo()
+            } ?: RoadmapInfo()
+
+            val evObj = target.optJSONObject("evComparison") ?: root.optJSONObject("evComparison")
+            val evComparison = evObj?.let {
+                EvComparisonInfo(
+                    bankerEvPct = it.optDouble("bankerEvPct", -1.06),
+                    playerEvPct = it.optDouble("playerEvPct", -1.24),
+                    tieEvPct = it.optDouble("tieEvPct", -14.36),
+                    tieWarning = it.optStringOrNull("tieWarning")
+                        ?: "Cảnh báo: Cửa Hòa có lợi thế nhà cái -14.36% — nên tránh."
+                )
+            } ?: EvComparisonInfo()
+
+            val forecastObj = target.optJSONObject("nextHandForecast") ?: root.optJSONObject("nextHandForecast")
+            val forecast = forecastObj?.let {
+                NextHandForecastInfo(
+                    bankerProbPct = it.optDouble("bankerProbPct", 45.86),
+                    playerProbPct = it.optDouble("playerProbPct", 44.62),
+                    tieProbPct = it.optDouble("tieProbPct", 9.52),
+                    cardCountingActive = it.optBoolean("cardCountingActive", false),
+                    calibrationBrierScore = it.optDoubleOrNull("calibrationBrierScore"),
+                    uncertaintyNote = it.optStringOrNull("uncertaintyNote")
+                        ?: "Phân phối chuẩn 8 bộ bài. Không gấp thếp Martingale."
+                )
+            } ?: NextHandForecastInfo()
 
             val riskObj = target.optJSONObject("risk")
                 ?: target.optJSONObject("riskManagement")
@@ -260,11 +290,23 @@ class AnalysisRepository(
 
             return AnalysisSnapshot(
                 session = session,
+                simpleDecision = simpleDecision,
                 recommendation = recommendation,
-                scatterBonus = scatter,
-                rtpVolatility = rtp,
+                roadmap = roadmap,
+                evComparison = evComparison,
+                nextHandForecast = forecast,
                 risk = risk
             )
+        }
+
+        private fun JSONObject.optSequenceList(key: String): List<String> {
+            optJSONArray(key)?.let { return it.toStringList() }
+            return optJSONObject(key)?.optJSONArray("sequence").toStringList()
+        }
+
+        private fun JSONArray?.toStringList(): List<String> {
+            if (this == null) return emptyList()
+            return (0 until length()).mapNotNull { idx -> optString(idx).takeIf { it.isNotEmpty() } }
         }
 
         private fun JSONObject.optStringOrNull(key: String): String? =

@@ -42,7 +42,7 @@ struct RootContentView: View {
             WebGameObserverView(sharedState: sharedState)
                 .toolbar(sharedState.isFullGameMode ? .hidden : .visible, for: .tabBar)
                 .tabItem {
-                    Label("Web Game + AI", systemImage: "safari")
+                    Label("Bàn Baccarat + AI", systemImage: "safari")
                 }
 
             analysisTab
@@ -87,7 +87,7 @@ struct RootContentView: View {
                 .padding(16)
             }
             .background(Color(red: 0.04, green: 0.06, blue: 0.10).ignoresSafeArea())
-            .navigationTitle("Phân tích AI")
+            .navigationTitle("Phân tích Baccarat AI")
             .navigationBarTitleDisplayMode(.inline)
         }
     }
@@ -97,6 +97,7 @@ struct RootContentView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     modeSection
+                    geminiSettingsSection
                     if hasReplayKitExtension {
                         replayKitPickerSection
                     } else {
@@ -126,8 +127,8 @@ struct RootContentView: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
                 Text(hasReplayKitExtension
-                     ? "Hỗ trợ cả Web Game trong app & ReplayKit toàn màn hình."
-                     : "Đang chạy bản Sideloadly (đọc trực tiếp từ tab Web Game + AI).")
+                     ? "Hỗ trợ cả Bàn Baccarat trong app & ReplayKit toàn màn hình."
+                     : "Đang chạy bản Sideloadly (đọc trực tiếp từ tab Bàn Baccarat + AI).")
                     .font(.caption2)
                     .foregroundColor(.white.opacity(0.72))
             }
@@ -168,7 +169,7 @@ struct RootContentView: View {
                         Text("Chạy hoàn toàn trên iPhone (Offline)")
                             .font(.subheadline.weight(.semibold))
                             .foregroundColor(.green)
-                        Text("Không cần mở PC hay kết nối mạng. Apple Vision OCR & Symbol Vision phân tích trực tiếp tại máy.")
+                        Text("Không cần mở PC. Đọc bảng cầu Bead Plate + OCR và tính xác suất 8 bộ bài trực tiếp tại máy.")
                             .font(.caption2)
                             .foregroundColor(.white.opacity(0.75))
                     }
@@ -176,6 +177,8 @@ struct RootContentView: View {
                     Button("Phiên mới") {
                         sharedState.resetSession()
                     }
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
                     .buttonStyle(.bordered)
                     .tint(.orange)
                 }
@@ -196,6 +199,8 @@ struct RootContentView: View {
                             Task { await checkServerHealth() }
                             startLiveSync()
                         }
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
                         .buttonStyle(.borderedProminent)
                     }
 
@@ -210,24 +215,135 @@ struct RootContentView: View {
                 }
             }
 
-            Picker("Game gợi ý", selection: $sharedState.selectedGameHint) {
-                Text("Tự động nhận diện (13+ game)").tag("")
-                Text("Đường Mạt Chược 2 (PG)").tag("PG-MahjongWays2")
-                Text("Đường Mạt Chược 1 (PG)").tag("PG-MahjongWays1")
-                Text("Gates of Olympus (PP)").tag("PP-Gates")
-                Text("Sweet Bonanza (PP)").tag("PP-SweetBonanza")
-                Text("Super Ace (JILI)").tag("JILI-SuperAce")
-                Text("Fortune Tiger (PG)").tag("PG-FortuneTiger")
-                Text("Kho Báu Aztec (PG)").tag("PG-TreasuresOfAztec")
+            Picker("Loại bàn Baccarat", selection: $sharedState.selectedTableHint) {
+                Text("Tự động mọi bàn Baccarat").tag("")
+                Text("Baccarat C07 (Chuẩn 5%)").tag("Baccarat C07")
+                Text("Speed Baccarat").tag("Speed Baccarat")
+                Text("Baccarat Không Hoa Hồng (Super 6)").tag("Baccarat Super 6 No Commission")
+                Text("AE Sexy Baccarat").tag("Sexy Baccarat")
+                Text("Evolution Baccarat").tag("Evolution Baccarat")
             }
             .pickerStyle(.menu)
-            .onChange(of: sharedState.selectedGameHint) { newValue in
-                AppGroupStore.saveGameHint(newValue.isEmpty ? nil : newValue)
+            .onChange(of: sharedState.selectedTableHint) { newValue in
+                AppGroupStore.saveTableHint(newValue.isEmpty ? nil : newValue)
             }
         }
         .padding(12)
         .background(Color(red: 0.09, green: 0.12, blue: 0.18))
         .cornerRadius(12)
+    }
+
+    private var geminiSettingsSection: some View {
+        let masked = AppGroupStore.maskedGeminiApiKey()
+        return VStack(alignment: .leading, spacing: 10) {
+            Text("TRỢ LÝ AI GEMINI (iPHONE)")
+                .font(.caption.weight(.bold))
+                .foregroundColor(.purple)
+
+            Toggle("Bật Cố vấn AI Gemini", isOn: $sharedState.geminiEnabled)
+                .font(.subheadline.weight(.semibold))
+                .foregroundColor(.white)
+                .onChange(of: sharedState.geminiEnabled) { enabled in
+                    AppGroupStore.saveGeminiEnabled(enabled)
+                    Task { await sharedState.geminiClient.clearCache() }
+                    if enabled {
+                        sharedState.triggerGeminiIfNeeded(force: true)
+                    }
+                }
+
+            if !masked.isEmpty {
+                Text("Key đã lưu trên máy: \(masked) (không bao giờ lưu lên Git)")
+                    .font(.caption2)
+                    .foregroundColor(.mint)
+            } else {
+                Text("Chưa có API Key. Lấy key từ Google AI Studio và dán bên dưới.")
+                    .font(.caption2)
+                    .foregroundColor(.white.opacity(0.7))
+            }
+
+            SecureField("Dán GEMINI_API_KEY của bạn", text: $sharedState.geminiApiKeyInput)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .padding(10)
+                .background(Color.white.opacity(0.08))
+                .foregroundColor(.white)
+                .cornerRadius(8)
+
+            HStack {
+                Text("Model:")
+                    .font(.caption.weight(.semibold))
+                    .foregroundColor(.white.opacity(0.8))
+                Spacer()
+                Picker("Model Gemini", selection: $sharedState.geminiModel) {
+                    Text("gemini-3.5-flash-lite (Khuyên dùng)").tag("gemini-3.5-flash-lite")
+                    Text("gemini-flash-lite-latest").tag("gemini-flash-lite-latest")
+                    Text("gemini-3.6-flash").tag("gemini-3.6-flash")
+                    Text("gemini-3-flash-preview").tag("gemini-3-flash-preview")
+                }
+                .pickerStyle(.menu)
+                .onChange(of: sharedState.geminiModel) { newModel in
+                    AppGroupStore.saveGeminiModel(newModel)
+                    Task { await sharedState.geminiClient.clearCache() }
+                    sharedState.triggerGeminiIfNeeded(force: true)
+                }
+            }
+
+            HStack(spacing: 8) {
+                Button(sharedState.isTestingGemini ? "Đang kiểm tra..." : "Lưu & Kiểm tra Gemini") {
+                    saveAndTestGemini()
+                }
+                .disabled(sharedState.isTestingGemini)
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
+                .buttonStyle(.borderedProminent)
+                .tint(.purple)
+
+                Button("Xóa Key") {
+                    AppGroupStore.clearGeminiApiKey()
+                    sharedState.geminiApiKeyInput = ""
+                    sharedState.geminiTestStatus = "Đã xóa API Key khỏi iPhone."
+                    Task { await sharedState.geminiClient.clearCache() }
+                }
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
+                .buttonStyle(.bordered)
+                .tint(.red)
+            }
+
+            if !sharedState.geminiTestStatus.isEmpty {
+                Text(sharedState.geminiTestStatus)
+                    .font(.caption2)
+                    .foregroundColor(sharedState.geminiTestStatus.hasPrefix("✅") ? .green : .orange)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(12)
+        .background(Color(red: 0.09, green: 0.12, blue: 0.18))
+        .cornerRadius(12)
+    }
+
+    private func saveAndTestGemini() {
+        AppGroupStore.saveGeminiApiKey(sharedState.geminiApiKeyInput)
+        AppGroupStore.saveGeminiModel(sharedState.geminiModel)
+        AppGroupStore.saveGeminiEnabled(sharedState.geminiEnabled)
+        sharedState.isTestingGemini = true
+        sharedState.geminiTestStatus = "Đang gọi Gemini (\(sharedState.geminiModel))..."
+
+        let key = AppGroupStore.loadGeminiApiKey()
+        let model = sharedState.geminiModel
+        Task {
+            await sharedState.geminiClient.clearCache()
+            let res = await sharedState.geminiClient.testConnection(apiKey: key, model: model)
+            await MainActor.run {
+                sharedState.isTestingGemini = false
+                if res.ok {
+                    sharedState.geminiTestStatus = "✅ \(res.model) • \(res.latencyMs)ms — Kết nối thành công!"
+                    sharedState.triggerGeminiIfNeeded(force: true)
+                } else {
+                    sharedState.geminiTestStatus = "❌ \(res.error ?? "Không kết nối được Gemini")"
+                }
+            }
+        }
     }
 
     private var replayKitPickerSection: some View {
@@ -238,10 +354,10 @@ struct RootContentView: View {
                 .clipShape(Circle())
 
             VStack(alignment: .leading, spacing: 3) {
-                Text("ReplayKit: Đọc màn hình ngoài app")
+                Text("ReplayKit: Đọc bàn ngoài app")
                     .font(.subheadline.weight(.bold))
                     .foregroundColor(.white)
-                Text("Nhấn nút xanh → chọn \"SlotIntel Broadcast\" → Bắt đầu truyền phát. Khi mở Safari hoặc app khác, hệ thống tự đọc OCR.")
+                Text("Nhấn nút xanh → chọn \"SlotIntel Broadcast\" → Bắt đầu truyền phát. Khi mở Safari hoặc app khác, hệ thống tự đọc bảng cầu.")
                     .font(.caption2)
                     .foregroundColor(.white.opacity(0.75))
                 Text("Trạng thái: \(sharedState.broadcastStatus)")
@@ -259,7 +375,7 @@ struct RootContentView: View {
             Text("Chế độ Sideloadly (Không cần ReplayKit Extension)")
                 .font(.subheadline.weight(.bold))
                 .foregroundColor(.cyan)
-            Text("Bản SlotIntel-unsigned.ipa được đóng gói không kèm appex để cài mượt qua Sideloadly. Hãy chơi trực tiếp tại tab \"Web Game + AI\" — ứng dụng tự chụp khung hình & phân tích OCR + hình ảnh ngay bên trong app.")
+            Text("Bản SlotIntel-unsigned.ipa được đóng gói không kèm appex để cài mượt qua Sideloadly. Hãy mở sảnh Baccarat ngay tại tab \"Bàn Baccarat + AI\" — ứng dụng tự đọc Bead Plate & OCR trực tiếp bên trong app.")
                 .font(.caption)
                 .foregroundColor(.white.opacity(0.8))
         }

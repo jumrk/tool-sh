@@ -21,29 +21,30 @@ import {
   captureWindowWithOcr,
   scoreWindowTitle,
 } from './capture/windows-ocr-bridge.js';
-import { GameDetector, DEFAULT_GAME_PROFILES } from './detection/game-detector.js';
 import {
-  SymbolRecognizer,
-  SYMBOL_LABELS,
-  renderCanonicalSymbol,
-} from './cv/symbol-recognizer.js';
+  GameDetector,
+  DEFAULT_GAME_PROFILES,
+  DEFAULT_BACCARAT_ROIS,
+  DEFAULT_BACCARAT_LAYOUT,
+} from './detection/game-detector.js';
+import { RoadmapRecognizer, rgbToHsv } from './cv/roadmap-recognizer.js';
 import {
   OcrEngine,
   BITMAP_FONT_5X7,
   drawBitmapText,
   parseOcrValue,
 } from './ocr/ocr-engine.js';
-import { SpinDataExtractor, SPIN_STATES } from './extraction/spin-extractor.js';
+import { HandDataExtractor, HAND_STATES } from './extraction/hand-extractor.js';
 
 /**
- * End-to-end Vision, CV, OCR, and Spin Extraction pipeline.
+ * End-to-end Baccarat Vision, Roadmap CV, Scoreboard OCR, and Hand Extraction pipeline.
  */
-export class VisionPipeline {
+export class BaccaratVisionPipeline {
   /**
    * @param {{
    *   captureManager?: ScreenCaptureManager,
    *   gameDetector?: GameDetector,
-   *   symbolRecognizer?: SymbolRecognizer,
+   *   roadmapRecognizer?: RoadmapRecognizer,
    *   ocrEngine?: OcrEngine,
    *   extractorOptions?: object,
    *   sessionId?: string
@@ -52,7 +53,7 @@ export class VisionPipeline {
   constructor(options = {}) {
     this.captureManager = options.captureManager ?? new ScreenCaptureManager();
     this.gameDetector = options.gameDetector ?? new GameDetector();
-    this.symbolRecognizer = options.symbolRecognizer ?? new SymbolRecognizer();
+    this.roadmapRecognizer = options.roadmapRecognizer ?? new RoadmapRecognizer();
     this.ocrEngine = options.ocrEngine ?? new OcrEngine();
     this.extractorOptions = options.extractorOptions ?? {};
     this.defaultSessionId = options.sessionId ?? 'default-session';
@@ -60,16 +61,16 @@ export class VisionPipeline {
   }
 
   /**
-   * Retrieve or create the SpinDataExtractor for a given sessionId.
+   * Retrieve or create the HandDataExtractor for a given sessionId.
    * @param {string} [sessionId]
-   * @returns {SpinDataExtractor}
+   * @returns {HandDataExtractor}
    */
   getExtractor(sessionId = this.defaultSessionId) {
     if (!this.extractors.has(sessionId)) {
       this.extractors.set(
         sessionId,
-        new SpinDataExtractor({
-          symbolRecognizer: this.symbolRecognizer,
+        new HandDataExtractor({
+          roadmapRecognizer: this.roadmapRecognizer,
           ocrEngine: this.ocrEngine,
           sessionId,
           ...this.extractorOptions,
@@ -80,22 +81,16 @@ export class VisionPipeline {
   }
 
   /**
-   * Register a custom slot game profile and optional per-game symbol templates.
+   * Register a custom Baccarat table profile.
    * @param {object} profile
-   * @param {Record<string, { width: number, height: number, data: Uint8Array }>} [templates]
    */
-  registerGameProfile(profile, templates = null) {
+  registerTableProfile(profile) {
     this.gameDetector.registerProfile(profile);
-    if (templates) {
-      for (const [label, frame] of Object.entries(templates)) {
-        this.symbolRecognizer.registerTemplate(label, frame, profile.gameId);
-      }
-    }
   }
 
   /**
-   * Process an incoming frame payload (Buffer, RGBA object, base64, or API request object)
-   * through capture -> game detection -> CV + OCR -> spin state machine.
+   * Process an incoming frame payload (PNG/BMP/RGBA or lightweight `format: 'ocr'`)
+   * through capture -> table detection -> Roadmap CV + Baccarat OCR -> hand state machine.
    * @param {Buffer|Uint8Array|string|object} frameInput
    * @param {object} [metadata]
    */
@@ -120,18 +115,14 @@ export class VisionPipeline {
           width: frameInput.width ?? metadata.width,
           height: frameInput.height ?? metadata.height,
           windowTitle: frameInput.windowTitle ?? metadata.windowTitle ?? '',
-          gameHint: frameInput.gameHint ?? frameInput.hintedGameId ?? metadata.gameHint ?? metadata.hintedGameId ?? '',
+          tableHint: frameInput.tableHint ?? frameInput.gameHint ?? metadata.tableHint ?? metadata.gameHint ?? '',
           roiOverrides: frameInput.roiOverrides ?? metadata.roiOverrides ?? null,
           timestamp: frameInput.timestamp ?? metadata.timestamp,
           sessionId: frameInput.sessionId ?? metadata.sessionId ?? this.defaultSessionId,
           roi: frameInput.roi ?? metadata.roi,
           force: frameInput.force ?? metadata.force,
-          forceEvaluate: frameInput.forceEvaluate ?? metadata.forceEvaluate,
-          isBuyFeature: frameInput.isBuyFeature ?? metadata.isBuyFeature,
-          isCascading: frameInput.isCascading ?? metadata.isCascading,
-          isSpinning: frameInput.isSpinning ?? metadata.isSpinning,
           stateHint: frameInput.stateHint ?? metadata.stateHint,
-          settleFramesRequired: frameInput.settleFramesRequired ?? metadata.settleFramesRequired,
+          betSide: frameInput.betSide ?? metadata.betSide,
           ocrLines: frameInput.ocrLines ?? metadata.ocrLines ?? null,
         }
       : {
@@ -142,11 +133,7 @@ export class VisionPipeline {
     const captured = this.captureManager.ingestFrame(frameInput, mergedMeta);
     const extractor = this.getExtractor(mergedMeta.sessionId);
 
-    const midSpin =
-      extractor.state === SPIN_STATES.SPINNING ||
-      extractor.state === SPIN_STATES.SETTLING ||
-      extractor.state === SPIN_STATES.CASCADING;
-    if (captured.duplicate && !mergedMeta.forceEvaluate && !midSpin) {
+    if (captured.duplicate && !mergedMeta.force) {
       return {
         ok: true,
         frameId: captured.frameId,
@@ -154,39 +141,33 @@ export class VisionPipeline {
         sessionId: mergedMeta.sessionId,
         duplicate: true,
         state: extractor.state,
+        table: null,
         game: null,
         extraction: {
           accepted: false,
           rejected: false,
           rejectedReason: null,
           qualityFlags: ['duplicate_frame_skipped'],
-          isCascading: extractor.state === SPIN_STATES.CASCADING,
-          cascadeCount: extractor.activeCascade?.waves ?? 0,
-          motionDelta: null,
-          symbols: null,
+          roadmap: null,
           ocr: null,
         },
         observation: null,
       };
     }
 
-    const game = this.gameDetector.detect(captured.frame, {
+    const table = this.gameDetector.detect(captured.frame, {
       sessionId: mergedMeta.sessionId,
       windowTitle: captured.windowTitle,
-      gameHint: mergedMeta.gameHint,
+      tableHint: mergedMeta.tableHint,
       roiOverrides: mergedMeta.roiOverrides,
       ocrLines: mergedMeta.ocrLines,
     });
 
-    const extraction = await extractor.process(captured, game, {
+    const extraction = await extractor.process(captured, table, {
       sessionId: mergedMeta.sessionId,
-      forceEvaluate: mergedMeta.forceEvaluate,
-      isBuyFeature: mergedMeta.isBuyFeature,
-      isCascading: mergedMeta.isCascading,
-      isSpinning: mergedMeta.isSpinning,
-      stateHint: mergedMeta.stateHint,
-      settleFramesRequired: mergedMeta.settleFramesRequired,
       ocrLines: mergedMeta.ocrLines,
+      stateHint: mergedMeta.stateHint,
+      betSide: mergedMeta.betSide,
     });
 
     return {
@@ -196,22 +177,23 @@ export class VisionPipeline {
       sessionId: mergedMeta.sessionId,
       duplicate: false,
       state: extraction.state,
-      game,
+      table,
+      game: table,
       extraction: {
         accepted: extraction.accepted,
         rejected: extraction.rejected,
         rejectedReason: extraction.rejectedReason ?? null,
         qualityFlags: extraction.qualityFlags,
-        isCascading: extraction.isCascading ?? false,
-        cascadeCount: extraction.cascadeCount ?? 0,
-        motionDelta: extraction.motionDelta,
-        symbols: extraction.symbols,
+        roadmap: extraction.roadmap,
         ocr: extraction.ocr,
       },
       observation: extraction.observation ?? null,
     };
   }
 }
+
+export const VisionPipeline = BaccaratVisionPipeline;
+export const BaccaratTableDetector = GameDetector;
 
 export {
   PngCodec,
@@ -233,13 +215,14 @@ export {
   scoreWindowTitle,
   GameDetector,
   DEFAULT_GAME_PROFILES,
-  SymbolRecognizer,
-  SYMBOL_LABELS,
-  renderCanonicalSymbol,
+  DEFAULT_BACCARAT_ROIS,
+  DEFAULT_BACCARAT_LAYOUT,
+  RoadmapRecognizer,
+  rgbToHsv,
   OcrEngine,
   BITMAP_FONT_5X7,
   drawBitmapText,
   parseOcrValue,
-  SpinDataExtractor,
-  SPIN_STATES,
+  HandDataExtractor,
+  HAND_STATES,
 };

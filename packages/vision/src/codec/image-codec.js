@@ -606,8 +606,11 @@ export function computeDHash(frame) {
 export function computePixelSignature(frame) {
   let h = 0xcbf29ce484222325n;
   const prime = 0x100000001b3n;
-  const step = Math.max(4, Math.floor(frame.data.length / 4096) & ~3);
-  for (let i = 0; i < frame.data.length; i += step) {
+  // Dense prime-aligned stride (~100k samples max) ensures small HUD text changes are never missed
+  let pixelStep = Math.max(1, Math.floor((frame.width * frame.height) / 65536));
+  if (pixelStep > 1 && pixelStep % 2 === 0) pixelStep += 1;
+  const byteStep = pixelStep * 4;
+  for (let i = 0; i < frame.data.length; i += byteStep) {
     h ^= BigInt(frame.data[i]);
     h = (h * prime) & 0xffffffffffffffffn;
     h ^= BigInt(frame.data[i + 1]);

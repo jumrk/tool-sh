@@ -45,18 +45,17 @@ public enum BroadcastSharedConfig {
 }
 
 #if canImport(ReplayKit) && os(iOS)
-/// Apple-sanctioned ReplayKit Broadcast Upload Extension sample handler.
-/// Supports both Standalone On-Device mode (100% offline with visual symbol grid + OCR)
-/// and Remote PC/Cloud Server mode (`format: "ocr"`).
+/// Apple-sanctioned ReplayKit Broadcast Upload Extension sample handler for Baccarat AI observation.
+/// Supports Standalone On-Device mode (100% offline with Bead Plate CV + OCR) and Remote Server mode (`format: "ocr"`).
 open class ReplayKitBroadcastHandler: RPBroadcastSampleHandler {
     private let rateLimiter = BroadcastFrameRateLimiter(targetFps: 1.5)
     private let analyzer = VisionOcrAnalyzer(maxDimension: 960)
-    private let standaloneExtractor = StandaloneOcrExtractor(settleFramesRequired: 2)
-    private var standaloneEngine = StandaloneAnalysisEngine(initialStates: AppGroupStore.loadStandaloneStates())
+    private let standaloneExtractor = StandaloneBaccaratExtractor()
+    private var standaloneEngine = StandaloneBaccaratEngine(initialStates: AppGroupStore.loadStandaloneStates())
 
     private var apiClient = AnalysisApiClient(baseURL: AppGroupStore.loadServerURL())
     private var activeSessionId: String? = AppGroupStore.loadSessionId()
-    private var activeGameHint: String? = AppGroupStore.loadGameHint()
+    private var activeTableHint: String? = AppGroupStore.loadTableHint()
     private var isProcessingFrame = false
 
     public override init() {
@@ -65,7 +64,7 @@ open class ReplayKitBroadcastHandler: RPBroadcastSampleHandler {
 
     open override func broadcastStarted(withSetupInfo setupInfo: [String: NSObject]?) {
         standaloneExtractor.reset()
-        standaloneEngine = StandaloneAnalysisEngine(initialStates: AppGroupStore.loadStandaloneStates())
+        standaloneEngine = StandaloneBaccaratEngine(initialStates: AppGroupStore.loadStandaloneStates())
 
         if let rawUrl = setupInfo?["serverUrl"] as? String, let parsed = URL(string: rawUrl) {
             apiClient = AnalysisApiClient(baseURL: parsed)
@@ -81,11 +80,11 @@ open class ReplayKitBroadcastHandler: RPBroadcastSampleHandler {
             activeSessionId = AppGroupStore.loadSessionId()
         }
 
-        activeGameHint = (setupInfo?["gameHint"] as? String) ?? AppGroupStore.loadGameHint()
+        activeTableHint = (setupInfo?["tableHint"] as? String) ?? AppGroupStore.loadTableHint()
         let mode = AppGroupStore.loadAnalysisMode()
         AppGroupStore.saveBroadcastStatus(
             mode == .standalone
-                ? "Đang đọc OCR + Hình ảnh trên iPhone (Offline)..."
+                ? "Đang đọc bảng cầu & OCR Baccarat (Offline)..."
                 : "Đang ghi màn hình & gửi OCR về server..."
         )
     }
@@ -98,7 +97,7 @@ open class ReplayKitBroadcastHandler: RPBroadcastSampleHandler {
         let mode = AppGroupStore.loadAnalysisMode()
         AppGroupStore.saveBroadcastStatus(
             mode == .standalone
-                ? "Đang đọc OCR + Hình ảnh trên iPhone (Offline)..."
+                ? "Đang đọc bảng cầu & OCR Baccarat (Offline)..."
                 : "Đang ghi màn hình & gửi OCR về server..."
         )
     }
@@ -122,7 +121,7 @@ open class ReplayKitBroadcastHandler: RPBroadcastSampleHandler {
                 }
 
                 let mode = AppGroupStore.loadAnalysisMode()
-                self.activeGameHint = AppGroupStore.loadGameHint()
+                self.activeTableHint = AppGroupStore.loadTableHint()
 
                 if mode == .standalone {
                     let persisted = AppGroupStore.loadStandaloneStates()
@@ -134,24 +133,23 @@ open class ReplayKitBroadcastHandler: RPBroadcastSampleHandler {
                     let extracted = self.standaloneExtractor.process(
                         ocrLines: summary.ocrLines,
                         cgImage: summary.cgImage,
-                        imageWidth: summary.width,
-                        imageHeight: summary.height,
-                        windowTitle: "iOS ReplayKit Standalone",
-                        gameHint: self.activeGameHint
+                        windowTitle: "iOS ReplayKit Baccarat",
+                        tableHint: self.activeTableHint
                     )
 
-                    if let spin = extracted.emittedSpin {
-                        let snapshot = self.standaloneEngine.ingestSpin(spin)
+                    for hand in extracted.emittedHands {
+                        let snapshot = self.standaloneEngine.ingestHand(hand)
                         AppGroupStore.saveStandaloneStates(self.standaloneEngine.allStates())
                         AppGroupStore.saveLatestSnapshot(snapshot)
-                    } else if let existingState = self.standaloneEngine.state(for: extracted.game.gameId) {
+                    }
+                    if extracted.emittedHands.isEmpty,
+                       let existingState = self.standaloneEngine.state(for: extracted.table.tableId) {
                         let snapshot = self.standaloneEngine.buildSnapshot(for: existingState)
                         AppGroupStore.saveLatestSnapshot(snapshot)
                     }
 
-                    let symCount = extracted.visualGrid?.symbolCounts.values.reduce(0, +) ?? 0
                     AppGroupStore.saveBroadcastStatus(
-                        "Offline: \(extracted.game.gameName) • \(extracted.state.rawValue) (\(summary.ocrLines.count) OCR, \(symCount) ô hình)"
+                        "Offline: \(extracted.table.tableName) • \(extracted.state.rawValue) (\(summary.ocrLines.count) OCR)"
                     )
                     return
                 }
@@ -165,7 +163,7 @@ open class ReplayKitBroadcastHandler: RPBroadcastSampleHandler {
                     frameBase64: nil,
                     ocrLines: summary.ocrLines,
                     windowTitle: "iOS ReplayKit Broadcast",
-                    gameHint: self.activeGameHint
+                    tableHint: self.activeTableHint
                 )
                 let response = try await self.apiClient.sendVisionFrame(req)
                 if let newSessionId = response.sessionId, !newSessionId.isEmpty {

@@ -1,6 +1,6 @@
 /**
- * @fileoverview Normalizes @slot-intel/core and @slot-intel/vision outputs into
- * unified HTTP/SSE payloads for the Vietnamese dashboard UI and cross-platform clients.
+ * @fileoverview Normalizes @slot-intel/core (Baccarat) and @slot-intel/vision outputs into
+ * unified HTTP/SSE payloads for the Vietnamese Baccarat AI dashboard and cross-platform clients.
  */
 
 /**
@@ -9,18 +9,22 @@
  * @returns {string}
  */
 export function formatStatisticalBasis(basis) {
-  if (!basis) return 'Chờ tích lũy dữ liệu vòng quay.';
+  if (!basis) return 'Chờ tích lũy dữ liệu ván Baccarat.';
   if (typeof basis === 'string') return basis;
   const parts = [];
-  if (basis.spinCount !== undefined) parts.push(`Mẫu: ${basis.spinCount} vòng`);
-  if (basis.observedRtp !== undefined) parts.push(`RTP quan sát: ${(basis.observedRtp * 100).toFixed(2)}%`);
-  if (basis.theoreticalRtp !== null && basis.theoreticalRtp !== undefined) {
-    parts.push(`RTP lý thuyết: ${(basis.theoreticalRtp * 100).toFixed(2)}%`);
+  if (basis.handCount !== undefined) parts.push(`Số ván: ${basis.handCount}`);
+  if (basis.bankerProb !== undefined) parts.push(`P(B): ${(basis.bankerProb * 100).toFixed(2)}%`);
+  if (basis.playerProb !== undefined) parts.push(`P(P): ${(basis.playerProb * 100).toFixed(2)}%`);
+  if (basis.tieProb !== undefined) parts.push(`P(T): ${(basis.tieProb * 100).toFixed(2)}%`);
+  if (basis.cardCountingActive !== undefined) {
+    parts.push(basis.cardCountingActive ? 'EOR Đếm bài: Bật' : 'EOR Đếm bài: Chưa thấy lá');
   }
-  if (basis.hitRate !== undefined) parts.push(`Tỷ lệ trúng: ${(basis.hitRate * 100).toFixed(1)}%`);
-  if (basis.volatilityClass) parts.push(`Biến động: ${basis.volatilityClass}`);
-  if (basis.maxDrawdownPct !== undefined) parts.push(`Drawdown tối đa: ${(basis.maxDrawdownPct * 100).toFixed(1)}%`);
-  if (basis.scatterTestVerdict) parts.push(`Scatter: ${basis.scatterTestVerdict}`);
+  if (basis.currentStreak?.side) {
+    parts.push(`Cầu hiện tại: ${basis.currentStreak.side} x${basis.currentStreak.length}`);
+  }
+  if (basis.maxDrawdownPct !== undefined) {
+    parts.push(`Drawdown tối đa: ${(basis.maxDrawdownPct * 100).toFixed(1)}%`);
+  }
   return parts.join(' • ');
 }
 
@@ -37,124 +41,69 @@ export function formatExpectedRisk(risk) {
     ? `${(risk.currentBetToBankrollRatio * 100).toFixed(2)}%`
     : '—';
   const level = risk.riskLevel || 'N/A';
-  return `Mức ${level} • Nguy cơ cháy vốn (100 vòng): ${ror} • Cược/Vốn: ${ratio}`;
+  return `Mức ${level} • Nguy cơ cháy vốn: ${ror} • Cược/Vốn: ${ratio}`;
 }
 
 /**
- * Builds the enriched, backward-compatible analysis payload for UI and clients.
+ * Builds the enriched, UI-ready Baccarat analysis payload.
  * @param {any} rawAnalysis
- * @param {import('@slot-intel/core').SlotIntelligenceService} [coreService]
+ * @param {import('@slot-intel/core').BaccaratIntelligenceService} [coreService]
  */
 export function presentAnalysis(rawAnalysis, coreService = null) {
   if (!rawAnalysis) return null;
 
   const session = rawAnalysis.session || {};
-  const rtpVol = rawAnalysis.rtpVolatility || {};
-  const scatter = rawAnalysis.scatterBonus || {};
-  const buy = rawAnalysis.buyFeature || {};
-  const rec = rawAnalysis.recommendation || {};
-  const summary = rawAnalysis.sessionHistory?.currentSummary || {};
-  const calibration = rawAnalysis.calibration || {};
+  const hands = coreService ? coreService.db.getSessionHands(session.sessionId) : [];
+  const lastHand = hands.length > 0 ? hands[hands.length - 1] : null;
 
-  const spins = coreService ? coreService.db.getSessionSpins(session.sessionId) : [];
-  const lastSpin = spins.length > 0 ? spins[spins.length - 1] : null;
+  const totalBet = hands.reduce((acc, h) => acc + (h.betAmount ?? 0), 0);
+  const totalWin = hands.reduce((acc, h) => acc + (h.winAmount ?? 0), 0);
 
   const enrichedSession = {
     ...session,
     startedAt: new Date(session.createdAt ?? Date.now()).toISOString(),
-    totalSpins: rtpVol.totalSpins ?? summary.totalSpins ?? spins.length ?? 0,
-    totalBet: rtpVol.totalBet ?? summary.totalBet ?? 0,
-    totalWin: rtpVol.totalWin ?? summary.totalWin ?? 0,
-    theoreticalRtpPct:
-      session.theoreticalRtp !== null && session.theoreticalRtp !== undefined
-        ? Number((session.theoreticalRtp * 100).toFixed(2))
-        : null,
-    lastSource: lastSpin?.source ?? 'api',
+    totalHands: hands.length,
+    totalBet: Number(totalBet.toFixed(2)),
+    totalWin: Number(totalWin.toFixed(2)),
+    lastSource: lastHand?.source ?? 'api',
   };
 
-  const symbolStats = (rawAnalysis.symbolStats || []).map((entry) => ({
-    ...entry,
-    label: entry.symbol,
-    count: entry.observed?.totalCount ?? 0,
-    empiricalFrequency: entry.observed?.hitFrequency ?? 0,
-    ci95: entry.observed?.confidenceInterval95 ?? { lower: 0, upper: 0 },
-    spinsSinceLast: entry.observed?.spinsSinceLast ?? 0,
-  }));
-
-  const hyp = scatter.scatterReadyHypothesis || {};
-  const enrichedScatter = {
-    ...scatter,
-    gapDistribution: scatter.scatterIntervals || [],
-    avgSpinsBetweenScatters: scatter.intervalStats?.mean ?? null,
-    hypothesisTest: {
-      tested: (scatter.totalSpins ?? 0) >= 25 && Boolean(hyp.baselineProbUsed),
-      statisticallySignificant: Boolean(hyp.statisticalEvidence),
-      pValue: hyp.tests?.runsTest?.pValue ?? hyp.tests?.recentWindowBinomial?.pValue ?? null,
-      verdict: hyp.verdict ?? 'CHƯA ĐỦ DỮ LIỆU',
-      conclusion: hyp.conclusion ?? '',
-    },
+  const rec = rawAnalysis.recommendation || {};
+  const enrichedRec = {
+    ...rec,
+    simpleDecision: rawAnalysis.simpleDecision ?? rec.simpleDecision ?? null,
+    statisticalBasisSummary: formatStatisticalBasis(rec.statisticalBasis),
+    expectedRiskSummary: formatExpectedRisk(rec.expectedRisk),
   };
 
-  const enrichedBuy = {
-    ...buy,
-    buyCost: buy.buyPrice ?? 0,
-    averagePayout: buy.observedAveragePayout ?? 0,
-    observedRoiPct: buy.observedRoi !== null && buy.observedRoi !== undefined ? buy.observedRoi * 100 : 0,
-    lossProbability: buy.fullLossRisk?.observedRate ?? 0,
-    costToBankrollRatio: buy.costVsBankrollRatio ?? 0,
-    recommendationReason:
-      Array.isArray(buy.riskReasons) && buy.riskReasons.length > 0
-        ? buy.riskReasons.join(' ')
-        : buy.recommendation || '',
-  };
-
-  const enrichedRtpVol = {
-    ...rtpVol,
-    observedRtpPct: (rtpVol.observedRtp ?? 0) * 100,
-    theoreticalRtpPct:
-      rtpVol.theoreticalRtp !== null && rtpVol.theoreticalRtp !== undefined
-        ? rtpVol.theoreticalRtp * 100
-        : enrichedSession.theoreticalRtpPct,
-    standardErrorPct: (rtpVol.rtpStandardError ?? 0) * 100,
-    maxDrawdownDisplayPct: (rtpVol.maxDrawdownPct ?? 0) * 100,
-    riskOfRuinPct: (rtpVol.riskOfRuin ?? 0) * 100,
-  };
-
-  const balanceRtpSeries = (rtpVol.balanceSeries || []).map((p) => ({
-    spinIndex: p.spinIndex,
-    balance: p.balance,
-    observedRtpPct: (p.cumulativeRtp ?? 0) * 100,
+  const balanceSeries = hands.map((h) => ({
+    handIndex: h.handIndex,
+    balance: h.balanceAfter,
+    outcome: h.outcome,
   }));
 
   let recentEvaluations = [];
-  if (coreService && session.gameId) {
+  if (coreService && session.tableId) {
     try {
-      const outcomes = coreService.db.getEvaluatedOutcomesByGame(session.gameId);
+      const outcomes = coreService.db.getEvaluatedOutcomesByTable(session.tableId);
       recentEvaluations = outcomes.slice(-30).map((o) => ({
         predictionId: o.predictionId,
-        targetSpinIndex: o.targetSpinIndex,
-        predictedWinProb: o.predictedWinProb,
-        predictedScatterProb: o.predictedScatterProb,
-        actualHit: Boolean(o.actualWinHit),
-        actualScatterHit: Boolean(o.actualScatterHit),
-        brierWin: o.brierWin,
+        targetHandIndex: o.targetHandIndex,
+        predictedBankerProb: o.predictedBankerProb,
+        predictedPlayerProb: o.predictedPlayerProb,
+        actualOutcome: o.actualOutcome,
+        brierMultiClass: o.brierMultiClass,
       }));
     } catch {
       recentEvaluations = [];
     }
   }
 
+  const calibration = rawAnalysis.calibration || {};
   const enrichedCalibration = {
     ...calibration,
-    brierScore: calibration.brierWin ?? calibration.brierScatter ?? null,
+    brierScore: calibration.brierMultiClass ?? calibration.brierBanker ?? null,
     recentEvaluations,
-  };
-
-  const enrichedRec = {
-    ...rec,
-    simpleDecision: rawAnalysis.simpleDecision ?? rec.simpleDecision ?? null,
-    statisticalBasisSummary: formatStatisticalBasis(rec.statisticalBasis),
-    expectedRiskSummary: formatExpectedRisk(rec.expectedRisk),
   };
 
   return {
@@ -163,31 +112,24 @@ export function presentAnalysis(rawAnalysis, coreService = null) {
     session: enrichedSession,
     recommendation: enrichedRec,
     simpleDecision: enrichedRec.simpleDecision,
-    symbolStats,
-    perSymbolStats: rawAnalysis.perSymbolStats ?? rawAnalysis.probability?.perSymbolStats ?? [],
-    perSymbolStatsMap: rawAnalysis.perSymbolStatsMap ?? rawAnalysis.probability?.perSymbolStatsMap ?? {},
-    spinHistory: rawAnalysis.spinHistory ?? [],
-    nextSpinForecast: rawAnalysis.nextSpinForecast ?? null,
-    scatterBonus: enrichedScatter,
-    buyFeature: enrichedBuy,
-    rtpVolatility: enrichedRtpVol,
     calibration: enrichedCalibration,
     charts: {
-      balanceRtpSeries,
+      balanceSeries,
     },
   };
 }
 
 /**
- * Formats an isolated per-game profile for `/api/games`.
+ * Formats an isolated per-table profile for `/api/tables` and `/api/games`.
  * @param {any} profile
  */
-export function presentGameProfile(profile) {
-  const totalBet = profile.totalBet ?? 0;
-  const totalWin = profile.totalWin ?? 0;
+export function presentTableProfile(profile) {
+  const totalHands = profile.totalHands ?? 0;
   return {
     ...profile,
     sessionCount: profile.totalSessions ?? 0,
-    observedRtpPct: totalBet > 0 ? Number(((totalWin / totalBet) * 100).toFixed(2)) : 0,
+    bankerPct: totalHands > 0 ? Number((((profile.totalBanker ?? 0) / totalHands) * 100).toFixed(2)) : 0,
+    playerPct: totalHands > 0 ? Number((((profile.totalPlayer ?? 0) / totalHands) * 100).toFixed(2)) : 0,
+    tiePct: totalHands > 0 ? Number((((profile.totalTie ?? 0) / totalHands) * 100).toFixed(2)) : 0,
   };
 }

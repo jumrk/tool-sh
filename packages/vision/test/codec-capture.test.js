@@ -153,7 +153,7 @@ describe('PngCodec, BmpCodec, and ScreenCaptureManager', () => {
 
   it('ranks candidate browser/game windows and parses WindowsOcrBridge capture output', async () => {
     assert.equal(scoreWindowTitle('Slot Intel - Dashboard'), -1);
-    assert.ok(scoreWindowTitle('Đường Mạt Chược 2 - SHBET - Google Chrome') > scoreWindowTitle('Notepad'));
+    assert.ok(scoreWindowTitle('Baccarat C07 - SHBET - Google Chrome') > scoreWindowTitle('Notepad'));
 
     const samplePng = PngCodec.encode({
       width: 16,
@@ -171,7 +171,7 @@ describe('PngCodec, BmpCodec, and ScreenCaptureManager', () => {
             stdout: JSON.stringify([
               { hwnd: '101', title: 'Slot Intel - Trợ Lý AI', x: 0, y: 0, width: 800, height: 600 },
               { hwnd: '202', title: 'Notepad', x: 0, y: 0, width: 700, height: 500 },
-              { hwnd: '303', title: 'SHBET - Đường Mạt Chược 2 - Google Chrome', x: 10, y: 10, width: 1280, height: 720 },
+              { hwnd: '303', title: 'SHBET - Baccarat C07 - Google Chrome', x: 10, y: 10, width: 1280, height: 720 },
             ]),
           };
         }
@@ -179,13 +179,13 @@ describe('PngCodec, BmpCodec, and ScreenCaptureManager', () => {
           stdout: JSON.stringify({
             ok: true,
             hwnd: '303',
-            windowTitle: 'SHBET - Đường Mạt Chược 2 - Google Chrome',
+            windowTitle: 'SHBET - Baccarat C07 - Google Chrome',
             width: 16,
             height: 16,
             frameBase64: samplePng.toString('base64'),
             ocrLines: [
-              { text: 'Số dư: 14.13', x: 4, y: 12, width: 80, height: 14 },
-              { text: 'Cược: 1.000đ', x: 90, y: 12, width: 80, height: 14 },
+              { text: 'Số dư: 400.1K', x: 4, y: 12, width: 90, height: 14 },
+              { text: 'B 21 P 17 T 5 Total 43', x: 100, y: 12, width: 140, height: 14 },
             ],
           }),
         };

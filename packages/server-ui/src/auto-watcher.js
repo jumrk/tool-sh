@@ -1,14 +1,14 @@
 import { WindowsOcrBridge } from '../../vision/src/index.js';
 
 /**
- * Continuously scans Windows browser/slot game windows, captures frames + Windows.Media.Ocr lines,
- * feeds VisionPipeline, auto-creates game sessions (`auto-<gameId>`), ingests SpinObservations,
- * and broadcasts SSE updates (`watcher_status`, `vision_state`, `spin_update`, etc.).
+ * Continuously scans Windows browser/Baccarat table windows, captures frames + Windows.Media.Ocr lines,
+ * feeds BaccaratVisionPipeline, auto-creates table sessions (`auto-<tableId>`), ingests BaccaratHandObservations,
+ * and broadcasts SSE updates (`watcher_status`, `vision_state`, `hand_update`, `roadmap_update`, `recommendation`).
  */
 export class AutoWatcher {
   /**
    * @param {{
-   *   visionPipeline: import('../../vision/src/index.js').VisionPipeline,
+   *   visionPipeline: import('../../vision/src/index.js').BaccaratVisionPipeline,
    *   sseHub: import('./sse-hub.js').SseHub,
    *   ingestVisionResult: (visionResult: any, opts: { sessionId?: string, platform?: string }) => any,
    *   bridge?: WindowsOcrBridge,
@@ -31,21 +31,25 @@ export class AutoWatcher {
     this.tickCount = 0;
 
     this.selectedHwnd = null;
-    this.gameHint = null;
+    this.tableHint = null;
     this.detectedWindows = [];
     this.attachedWindow = null;
     this.sessionId = null;
 
     this.framesProcessed = 0;
-    this.spinsIngested = 0;
+    this.handsIngested = 0;
     this.lastError = null;
     this.liveReadout = {
       balance: null,
       betAmount: null,
       winAmount: null,
-      spinState: 'IDLE',
-      gameId: null,
-      gameName: null,
+      bankerCount: null,
+      playerCount: null,
+      tieCount: null,
+      totalHands: null,
+      handState: 'IDLE',
+      tableId: null,
+      tableName: null,
       confidence: null,
       updatedAt: null,
     };
@@ -56,8 +60,7 @@ export class AutoWatcher {
     this.enabled = true;
     this.lastError = null;
     this.broadcastStatus();
-    // Kick off first scan immediately without blocking caller
-    void this.tick();
+    this.activeTickPromise = this.tick();
     this.timer = setInterval(() => {
       if (!this.inFlight) {
         void this.tick();
@@ -76,7 +79,7 @@ export class AutoWatcher {
   }
 
   /**
-   * Refreshes the candidate window list via WindowsOcrBridge.
+   * Refreshes candidate browser/Baccarat table windows via WindowsOcrBridge.
    */
   async refreshWindows() {
     try {
@@ -90,8 +93,8 @@ export class AutoWatcher {
   }
 
   /**
-   * Updates watcher controls (`enabled`, `hwnd`, `gameHint`).
-   * @param {{ enabled?: boolean, hwnd?: string|null, gameHint?: string|null }} params
+   * Updates watcher controls (`enabled`, `hwnd`, `tableHint` / `gameHint`).
+   * @param {{ enabled?: boolean, hwnd?: string|null, tableHint?: string|null, gameHint?: string|null }} params
    */
   async control(params = {}) {
     if (params.hwnd !== undefined) {
@@ -100,8 +103,9 @@ export class AutoWatcher {
         this.attachedWindow = null;
       }
     }
-    if (params.gameHint !== undefined) {
-      this.gameHint = params.gameHint && params.gameHint !== 'auto' ? String(params.gameHint) : null;
+    const hintInput = params.tableHint !== undefined ? params.tableHint : params.gameHint;
+    if (hintInput !== undefined) {
+      this.tableHint = hintInput && hintInput !== 'auto' ? String(hintInput) : null;
     }
 
     if (params.enabled === true && !this.enabled) {
@@ -123,7 +127,7 @@ export class AutoWatcher {
   }
 
   /**
-   * Runs one scan -> capture -> OCR -> VisionPipeline -> Core ingestion cycle.
+   * Runs one scan -> capture -> Roadmap CV + OCR -> Core ingestion cycle.
    */
   async tick() {
     if (!this.enabled) return this.getStatus();
@@ -132,128 +136,133 @@ export class AutoWatcher {
     }
     this.inFlight = true;
     const run = (async () => {
-    try {
-      this.tickCount += 1;
-      if (
-        this.detectedWindows.length === 0 ||
-        !this.attachedWindow ||
-        this.tickCount % this.windowScanEveryTicks === 1
-      ) {
-        await this.refreshWindows();
-      }
-
-      let targetHwnd = this.selectedHwnd;
-      if (targetHwnd && this.detectedWindows.length > 0) {
-        const stillExists = this.detectedWindows.some((w) => w.hwnd === targetHwnd);
-        if (!stillExists) {
-          targetHwnd = null;
+      try {
+        this.tickCount += 1;
+        if (
+          this.detectedWindows.length === 0 ||
+          !this.attachedWindow ||
+          this.tickCount % this.windowScanEveryTicks === 1
+        ) {
+          await this.refreshWindows();
         }
-      }
-      if (!targetHwnd && this.detectedWindows.length > 0) {
-        targetHwnd = this.detectedWindows[0].hwnd || this.detectedWindows[0].title;
-      }
 
-      if (!targetHwnd) {
-        this.attachedWindow = null;
-        this.broadcastStatus();
-        return this.getStatus();
-      }
+        let targetHwnd = this.selectedHwnd;
+        if (targetHwnd && this.detectedWindows.length > 0) {
+          const stillExists = this.detectedWindows.some((w) => w.hwnd === targetHwnd);
+          if (!stillExists) {
+            targetHwnd = null;
+          }
+        }
+        if (!targetHwnd && this.detectedWindows.length > 0) {
+          targetHwnd = this.detectedWindows[0].hwnd || this.detectedWindows[0].title;
+        }
 
-      const cap = await this.bridge.captureWindowWithOcr(targetHwnd);
-      if (!cap || (!cap.frameBuffer && !cap.frameBase64)) {
-        this.attachedWindow = null;
-        this.broadcastStatus();
-        return this.getStatus();
-      }
+        if (!targetHwnd) {
+          this.attachedWindow = null;
+          this.broadcastStatus();
+          return this.getStatus();
+        }
 
-      const matchedMeta = this.detectedWindows.find((w) => w.hwnd === cap.hwnd);
-      this.attachedWindow = {
-        hwnd: cap.hwnd || String(targetHwnd),
-        title: cap.windowTitle || matchedMeta?.title || 'Web Game Window',
-        width: cap.width,
-        height: cap.height,
-        score: matchedMeta?.score ?? null,
-      };
+        const cap = await this.bridge.captureWindowWithOcr(targetHwnd);
+        if (!cap || (!cap.frameBuffer && !cap.frameBase64)) {
+          this.attachedWindow = null;
+          this.broadcastStatus();
+          return this.getStatus();
+        }
 
-      const extractorSessionKey = `auto-win-${this.attachedWindow.hwnd}`;
-      const visionResult = await this.visionPipeline.processFrame(
-        {
-          sessionId: extractorSessionKey,
-          platform: 'windows',
-          format: 'png',
+        const matchedMeta = this.detectedWindows.find((w) => w.hwnd === cap.hwnd);
+        this.attachedWindow = {
+          hwnd: cap.hwnd || String(targetHwnd),
+          title: cap.windowTitle || matchedMeta?.title || 'Baccarat Table Window',
           width: cap.width,
           height: cap.height,
-          frameBase64: cap.frameBase64 ?? cap.frameBuffer?.toString('base64'),
-          windowTitle: this.attachedWindow.title,
-          gameHint: this.gameHint || undefined,
-          ocrLines: cap.ocrLines,
-          timestamp: new Date().toISOString(),
-        },
-        {
-          platform: 'windows',
-          sessionId: extractorSessionKey,
-          gameHint: this.gameHint || undefined,
-          ocrLines: cap.ocrLines,
-        },
-      );
+          score: matchedMeta?.score ?? null,
+        };
 
-      this.framesProcessed += 1;
-      this.lastError = null;
+        // Keep extractor session key pinned to the attached HWND across frames
+        const extractorSessionKey = `auto-win-${this.attachedWindow.hwnd}`;
+        const visionResult = await this.visionPipeline.processFrame(
+          {
+            sessionId: extractorSessionKey,
+            platform: 'windows',
+            format: 'png',
+            width: cap.width,
+            height: cap.height,
+            frameBase64: cap.frameBase64 ?? cap.frameBuffer?.toString('base64'),
+            windowTitle: this.attachedWindow.title,
+            tableHint: this.tableHint || undefined,
+            ocrLines: cap.ocrLines,
+            timestamp: new Date().toISOString(),
+          },
+          {
+            platform: 'windows',
+            sessionId: extractorSessionKey,
+            tableHint: this.tableHint || undefined,
+            ocrLines: cap.ocrLines,
+          },
+        );
 
-      const ocrValues = visionResult.extraction?.ocr?.values || {};
-      const gameObj = visionResult.game;
-      if (gameObj?.recognized && gameObj.gameId && gameObj.gameId !== 'unknown') {
-        this.sessionId = `auto-${gameObj.gameId}`;
+        this.framesProcessed += 1;
+        this.lastError = null;
+
+        const ocrValues = visionResult.extraction?.ocr?.values || {};
+        const tableObj = visionResult.table ?? visionResult.game;
+        if (tableObj?.recognized && tableObj.tableId && tableObj.tableId !== 'unknown') {
+          this.sessionId = `auto-${tableObj.tableId}`;
+        }
+
+        this.liveReadout = {
+          balance: ocrValues.balance ?? this.liveReadout.balance,
+          betAmount: ocrValues.betAmount ?? this.liveReadout.betAmount,
+          winAmount: ocrValues.winAmount ?? this.liveReadout.winAmount,
+          bankerCount: ocrValues.bankerCount ?? this.liveReadout.bankerCount,
+          playerCount: ocrValues.playerCount ?? this.liveReadout.playerCount,
+          tieCount: ocrValues.tieCount ?? this.liveReadout.tieCount,
+          totalHands: ocrValues.totalHands ?? this.liveReadout.totalHands,
+          handState: visionResult.state || 'IDLE',
+          tableId: tableObj?.recognized ? tableObj.tableId : this.liveReadout.tableId,
+          tableName: tableObj?.recognized ? tableObj.tableName : this.liveReadout.tableName,
+          confidence:
+            visionResult.extraction?.ocr?.meanOcrConfidence ??
+            tableObj?.confidence ??
+            this.liveReadout.confidence,
+          updatedAt: new Date().toISOString(),
+        };
+
+        this.sseHub.broadcast(
+          'vision_state',
+          {
+            sessionId: this.sessionId,
+            platform: 'windows',
+            state: visionResult.state,
+            table: tableObj,
+            duplicate: visionResult.duplicate,
+            ocrValues,
+            timestamp: new Date().toISOString(),
+          },
+          null,
+        );
+
+        if (visionResult.observation) {
+          const obsTableId = visionResult.observation.tableId || tableObj?.tableId || 'universal-baccarat';
+          const targetSessionId = `auto-${obsTableId}`;
+          this.sessionId = targetSessionId;
+          this.ingestVisionResult(visionResult, {
+            sessionId: targetSessionId,
+            platform: 'windows',
+          });
+          this.handsIngested += 1;
+        }
+
+        this.broadcastStatus();
+      } catch (err) {
+        this.lastError = err?.message || 'Auto-watcher cycle error';
+        this.broadcastStatus();
+      } finally {
+        this.inFlight = false;
+        this.activeTickPromise = null;
       }
-
-      this.liveReadout = {
-        balance: ocrValues.balance ?? this.liveReadout.balance,
-        betAmount: ocrValues.betAmount ?? this.liveReadout.betAmount,
-        winAmount: ocrValues.winAmount ?? this.liveReadout.winAmount,
-        spinState: visionResult.state || 'IDLE',
-        gameId: gameObj?.recognized ? gameObj.gameId : this.liveReadout.gameId,
-        gameName: gameObj?.recognized ? gameObj.gameName : this.liveReadout.gameName,
-        confidence:
-          visionResult.extraction?.ocr?.meanOcrConfidence ??
-          gameObj?.confidence ??
-          this.liveReadout.confidence,
-        updatedAt: new Date().toISOString(),
-      };
-
-      this.sseHub.broadcast(
-        'vision_state',
-        {
-          sessionId: this.sessionId,
-          platform: 'windows',
-          state: visionResult.state,
-          game: gameObj,
-          duplicate: visionResult.duplicate,
-          ocrValues,
-          timestamp: new Date().toISOString(),
-        },
-        null,
-      );
-
-      if (visionResult.observation) {
-        const obsGameId = visionResult.observation.gameId || gameObj?.gameId || 'unknown';
-        const targetSessionId = `auto-${obsGameId}`;
-        this.sessionId = targetSessionId;
-        this.ingestVisionResult(visionResult, {
-          sessionId: targetSessionId,
-          platform: 'windows',
-        });
-        this.spinsIngested += 1;
-      }
-
-      this.broadcastStatus();
-    } catch (err) {
-      this.lastError = err?.message || 'Auto-watcher cycle error';
-      this.broadcastStatus();
-    } finally {
-      this.inFlight = false;
-      this.activeTickPromise = null;
-    }
-    return this.getStatus();
+      return this.getStatus();
     })();
     this.activeTickPromise = run;
     return run;
@@ -268,13 +277,13 @@ export class AutoWatcher {
       enabled: this.enabled,
       intervalMs: this.intervalMs,
       selectedHwnd: this.selectedHwnd,
-      gameHint: this.gameHint,
+      tableHint: this.tableHint,
       attachedWindow: this.attachedWindow,
       detectedWindows: this.detectedWindows,
       sessionId: this.sessionId,
       liveReadout: this.liveReadout,
       framesProcessed: this.framesProcessed,
-      spinsIngested: this.spinsIngested,
+      handsIngested: this.handsIngested,
       lastError: this.lastError,
       timestamp: new Date().toISOString(),
     };

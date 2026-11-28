@@ -3,542 +3,477 @@ import assert from 'node:assert/strict';
 import {
   RECOMMENDATION_STATUSES,
   SIMPLE_BET_ACTIONS,
-  BUY_BONUS_DECISIONS,
+  THEORETICAL_P_BANKER,
+  THEORETICAL_P_PLAYER,
+  THEORETICAL_P_TIE,
   ValidationError,
-  validateSpinObservation,
-  statisticalEngine,
-  analyzeProbabilities,
-  analyzeScatterBonus,
-  analyzeBuyFeature,
-  analyzePatternTrend,
-  analyzeRtpVolatility,
+  normalizeBaccaratOutcome,
+  validateHandObservation,
+  analyzeShoeProbability,
+  analyzeRoadmap,
   evaluateRiskManagement,
-  summarizeSession,
-  comparePhases,
-  compareSessionsByGame,
   evaluateConfidence,
+  buildNextHandForecast,
+  buildHandHistory,
   buildRecommendation,
-  roundToPracticalDenomination,
-  buildSpinHistory,
-  buildNextSpinForecast
+  roundToPracticalChip,
+  DEFAULT_GEMINI_MODEL,
+  GEMINI_MODEL_FALLBACKS,
+  VERIFIED_GEMINI_MODELS,
+  GeminiAdvisor,
+  applyGeminiAdvice,
+  parseGeminiJson,
+  normalizeGeminiAdvice,
+  buildGeminiPrompt,
+  buildGeminiSnapshot
 } from '../src/index.js';
 
-function makeSpins(count, overridesFn = () => ({})) {
-  let balance = 1000;
-  const spins = [];
-  for (let i = 0; i < count; i += 1) {
+function makeHands(outcomes, overridesFn = () => ({})) {
+  let balance = 10000;
+  return outcomes.map((outcome, i) => {
     const base = {
-      sessionId: 'sess-1',
-      gameId: 'game-a',
-      gameName: 'Mahjong Test',
-      provider: 'PG',
-      spinIndex: i,
-      timestamp: 1700000000000 + i * 2000,
-      betAmount: 10,
-      winAmount: i % 4 === 0 ? 15 : 0,
-      scatterCount: i % 15 === 0 ? 2 : 0,
-      wildCount: i % 5 === 0 ? 1 : 0,
-      bonusCount: 0,
-      freeSpinCount: 0,
-      isFreeSpin: false,
-      buyFeatureCost: 0,
-      isBuyFeature: false,
+      sessionId: 'bac-sess-1',
+      tableId: 'Baccarat-C07',
+      tableName: 'Baccarat C07',
+      shoeId: 'shoe-1',
+      handIndex: i,
+      timestamp: 1700000000000 + i * 15000,
+      outcome,
+      betSide: null,
+      betAmount: 0,
+      winAmount: 0,
+      isCommissionFree: false,
       recognitionConfidence: 0.98,
-      source: 'test'
+      source: 'roadmap-cv'
     };
-    const merged = { ...base, ...overridesFn(i, balance) };
-    const balanceBefore = merged.balanceBefore ?? balance;
-    const cost = merged.isBuyFeature && merged.buyFeatureCost > 0 ? merged.buyFeatureCost : merged.betAmount;
-    const balanceAfter = merged.balanceAfter ?? Math.max(0, balanceBefore - cost + merged.winAmount);
-    balance = balanceAfter;
-    spins.push(
-      validateSpinObservation({
-        ...merged,
-        balanceBefore,
-        balanceAfter
-      })
-    );
-  }
-  return spins;
+    const merged = { ...base, ...overridesFn(i, outcome, balance) };
+    const before = merged.balanceBefore ?? balance;
+    const after = merged.balanceAfter ?? Math.max(0, before - merged.betAmount + merged.winAmount);
+    balance = after;
+    return validateHandObservation({
+      ...merged,
+      balanceBefore: before,
+      balanceAfter: after
+    });
+  });
 }
 
-describe('Types & Validators', () => {
-  it('validates SpinObservation and rejects invalid inputs', () => {
-    const valid = validateSpinObservation({
+describe('Baccarat Types & Validators', () => {
+  it('normalizes B/P/T outcomes and rejects invalid inputs', () => {
+    assert.equal(normalizeBaccaratOutcome('b'), 'B');
+    assert.equal(normalizeBaccaratOutcome('Player'), 'P');
+    assert.equal(normalizeBaccaratOutcome('Hòa'), 'T');
+    assert.throws(() => normalizeBaccaratOutcome('X'), ValidationError);
+
+    const h = validateHandObservation({
       sessionId: 's1',
-      gameId: 'g1',
-      spinIndex: 0,
-      betAmount: 10,
-      winAmount: 25,
-      balanceBefore: 100,
-      balanceAfter: 115
-    });
-    assert.equal(valid.spinId, 's1#0');
-    assert.equal(valid.recognitionConfidence, 1);
-
-    assert.throws(
-      () => validateSpinObservation({ sessionId: '', gameId: 'g1', spinIndex: 0, betAmount: 10, winAmount: 0 }),
-      ValidationError
-    );
-    assert.throws(
-      () => validateSpinObservation({ sessionId: 's1', gameId: 'g1', spinIndex: -1, betAmount: 10, winAmount: 0 }),
-      ValidationError
-    );
-    assert.throws(
-      () =>
-        validateSpinObservation({
-          sessionId: 's1',
-          gameId: 'g1',
-          spinIndex: 0,
-          betAmount: 10,
-          winAmount: 0,
-          recognitionConfidence: 1.5
-        }),
-      ValidationError
-    );
-  });
-});
-
-describe('Statistical Engine', () => {
-  it('computes accurate descriptive stats and Wilson/Normal intervals', () => {
-    const desc = statisticalEngine.describeSeries([2, 4, 4, 4, 5, 5, 7, 9]);
-    assert.equal(desc.count, 8);
-    assert.equal(desc.mean, 5);
-    assert.equal(desc.median, 4.5);
-    assert.ok(Math.abs(desc.stdDev - Math.sqrt(32 / 7)) < 1e-9);
-
-    const wZero = statisticalEngine.wilsonInterval(0, 20);
-    assert.equal(wZero.lower, 0);
-    assert.ok(wZero.upper > 0.1 && wZero.upper < 0.25);
-
-    const wHalf = statisticalEngine.wilsonInterval(50, 100);
-    assert.ok(Math.abs(wHalf.point - 0.5) < 1e-9);
-    assert.ok(wHalf.lower > 0.39 && wHalf.upper < 0.61);
-
-    const norm = statisticalEngine.normalInterval(0.96, 2.0, 100);
-    assert.ok(Math.abs(norm.standardError - 0.2) < 1e-9);
-  });
-
-  it('computes binomial test, chi-square goodness of fit, and runs test', () => {
-    const binFair = statisticalEngine.binomialTest(50, 100, 0.5);
-    assert.equal(binFair.significantAt05, false);
-    assert.ok(binFair.pValue > 0.9);
-
-    const binSkewed = statisticalEngine.binomialTest(85, 100, 0.5);
-    assert.equal(binSkewed.significantAt05, true);
-    assert.ok(binSkewed.pValue < 1e-6);
-
-    const chiFair = statisticalEngine.chiSquareGoodnessOfFit([24, 26, 25, 25], [25, 25, 25, 25]);
-    assert.equal(chiFair.significantAt05, false);
-    assert.ok(chiFair.pValue > 0.9);
-
-    const chiSkew = statisticalEngine.chiSquareGoodnessOfFit([70, 10, 10, 10], [25, 25, 25, 25]);
-    assert.equal(chiSkew.significantAt05, true);
-    assert.ok(chiSkew.pValue < 1e-6);
-
-    // Alternating sequence has too many runs -> non-random
-    const altSeq = Array.from({ length: 40 }, (_, i) => i % 2);
-    const runsAlt = statisticalEngine.runsTest(altSeq);
-    assert.equal(runsAlt.adequateSample, true);
-    assert.equal(runsAlt.independentAt05, false);
-  });
-});
-
-describe('Probability Engine', () => {
-  it('separates theoretical, empirical, observed, AI prediction, and indeterminable factors', () => {
-    const spins = makeSpins(40, (i) => ({
-      symbolsDetected: { GoldIngot: i % 2 === 0 ? 2 : 0 },
-      scatterCount: i % 10 === 0 ? 1 : 0
-    }));
-
-    const result = analyzeProbabilities(spins, {
-      gameId: 'game-a',
-      theoreticalScatterProb: 0.08,
-      historicalProfile: { gameId: 'game-a', totalSpins: 200, totalScatterHits: 18 }
-    });
-
-    assert.equal(result.gameId, 'game-a');
-    assert.ok(result.indeterminableFactors.length >= 3);
-    const scatter = result.bySymbol.Scatter;
-    assert.equal(scatter.theoretical.probability, 0.08);
-    assert.equal(scatter.empirical.probability, 18 / 200);
-    assert.equal(scatter.observed.spinHits, 4);
-    assert.ok(scatter.aiPrediction.estimatedNextSpinHitProb > 0);
-    assert.ok(result.bySymbol.GoldIngot);
-  });
-
-  it('ignores foreign gameId historical profile to preserve isolation', () => {
-    const spins = makeSpins(20);
-    const result = analyzeProbabilities(spins, {
-      gameId: 'game-a',
-      historicalProfile: { gameId: 'game-b', totalSpins: 500, totalScatterHits: 400 }
-    });
-    assert.equal(result.bySymbol.Scatter.empirical.probability, null);
-    assert.equal(result.bySymbol.Scatter.empirical.historicalSpins, 0);
-  });
-
-  it('computes perSymbolStats win-when-present, spinHistory labels, and Beta-smoothed nextSpinForecast', () => {
-    const spins = makeSpins(10, (i) => ({
-      betAmount: 10,
-      winAmount: i === 0 ? 30 : i === 1 ? 10 : i === 2 ? 0 : i === 3 ? 20 : 0,
-      scatterCount: i === 0 ? 2 : 0,
-      symbolsDetected: {
-        S1: i < 4 ? 2 : 0, // 4 appearances: wins on i=0 (30), i=1 (10), i=3 (20), loses on i=2 (0) => 75% win rate, avgWin=15, avgNet=5
-        'IMG-Vàng': i === 0 || i === 4 ? 1 : 0 // 2 appearances: i=0 (win 30), i=4 (win 0) => 50% win rate, avgWin=15, avgNet=5
-      }
-    }));
-
-    const prob = analyzeProbabilities(spins, { gameId: 'game-a', theoreticalScatterProb: 0.08 });
-    assert.ok(Array.isArray(prob.perSymbolStats));
-    const s1 = prob.perSymbolStatsMap.S1;
-    assert.equal(s1.appearances, 4);
-    assert.equal(s1.appearanceRatePct, 40);
-    assert.equal(s1.winningSpinsWithSymbol, 3);
-    assert.equal(s1.winRateWhenPresentPct, 75);
-    assert.equal(s1.avgWinWhenPresent, 15);
-    assert.equal(s1.avgNetWhenPresent, 5);
-
-    const imgGold = prob.perSymbolStatsMap['IMG-Vàng'];
-    assert.equal(imgGold.appearances, 2);
-    assert.equal(imgGold.winRateWhenPresentPct, 50);
-
-    const history = buildSpinHistory(spins, { limit: 5 });
-    assert.equal(history.length, 5);
-    // Most recent first (spinIndex 9 down to 5)
-    assert.equal(history[0].spinIndex, 9);
-    const fullHistory = buildSpinHistory(spins, { limit: 20 });
-    const byIdx = Object.fromEntries(fullHistory.map((h) => [h.spinIndex, h]));
-    assert.equal(byIdx[0].outcomeLabel, 'ĂN');
-    assert.equal(byIdx[0].netAmount, 20);
-    assert.ok(byIdx[0].symbolsPresent.includes('Scatter'));
-    assert.ok(byIdx[0].symbolsPresent.includes('S1'));
-    assert.equal(byIdx[1].outcomeLabel, 'HÒA');
-    assert.equal(byIdx[1].netAmount, 0);
-    assert.equal(byIdx[2].outcomeLabel, 'KHÔNG ĂN');
-    assert.equal(byIdx[2].netAmount, -10);
-
-    const rtpVol = analyzeRtpVolatility(spins, { initialBankroll: 1000, theoreticalRtp: 0.96 });
-    const forecast = buildNextSpinForecast({
-      spins,
-      probability: prob,
-      rtpVolatility: rtpVol,
-      calibration: { brierWin: 0.21, brierScatter: 0.07, calibrationError: 0.05 }
-    });
-    assert.ok(forecast.estimatedWinProbPct > 0 && forecast.estimatedWinProbPct < 100);
-    assert.ok(forecast.estimatedScatterProbPct > 0 && forecast.estimatedScatterProbPct < 100);
-    assert.ok(forecast.expectedPayoutMultiplier > 0);
-    assert.equal(forecast.calibrationBrierScore, 0.21);
-    assert.match(forecast.uncertaintyNote, /RNG|độc lập|không mang tính dự đoán chắc chắn/i);
-  });
-});
-
-describe('Scatter & Bonus Engine (Anti-Gambler-Fallacy)', () => {
-  it('rejects "sắp nổ Scatter" claim even after a long Scatter drought', () => {
-    // 60 spins: scatter only at index 0, then 59 consecutive spins with 0 scatters
-    const spins = makeSpins(60, (i) => ({
-      scatterCount: i === 0 ? 2 : 0,
-      winAmount: i % 5 === 0 ? 10 : 0
-    }));
-
-    const res = analyzeScatterBonus(spins, { theoreticalScatterProb: 0.06 });
-    assert.equal(res.spinsSinceLastScatter, 59);
-    assert.equal(res.scatterReadyHypothesis.supportsDueClaim, false);
-    assert.equal(res.scatterReadyHypothesis.cannotDetermineFromPriorSpins, true);
-    assert.match(res.scatterReadyHypothesis.conclusion, /phi trí nhớ|không thể|độc lập/i);
-  });
-
-  it('tracks bonus triggers and payout stats accurately', () => {
-    const spins = makeSpins(30, (i) => ({
-      scatterCount: i === 5 || i === 20 ? 3 : 0,
-      freeSpinCount: i === 5 ? 10 : 0,
-      isFreeSpin: i >= 6 && i <= 10,
-      winAmount: i >= 6 && i <= 10 ? 50 : 0
-    }));
-    const res = analyzeScatterBonus(spins);
-    assert.equal(res.freeSpinTriggers, 1);
-    assert.equal(res.bonusPayoutStats.count, 6);
-    assert.equal(res.bonusPayoutStats.mean, 250 / 6);
-  });
-});
-
-describe('Buy Feature Engine', () => {
-  it('never recommends Buy Bonus when sample size is below threshold', () => {
-    // Even if 3 buys all profited massively, sample size 3 < 15 -> must block!
-    const spins = makeSpins(3, () => ({
-      isBuyFeature: true,
-      buyFeatureCost: 100,
+      tableId: 'C07',
+      handIndex: 0,
+      outcome: 'B',
+      betSide: 'B',
       betAmount: 100,
-      winAmount: 500
-    }));
-    const res = analyzeBuyFeature(spins, { remainingBankroll: 5000, minSamples: 15 });
-    assert.equal(res.sufficientSample, false);
-    assert.equal(res.shouldAvoidBuy, true);
-    assert.equal(res.recommendation, 'KHÔNG NÊN MUA BONUS');
+      winAmount: 195,
+      balanceBefore: 1000,
+      balanceAfter: 1095
+    });
+    assert.equal(h.handId, 's1#0');
+    assert.equal(h.outcome, 'B');
+    assert.throws(
+      () => validateHandObservation({ sessionId: 's1', handIndex: -1, outcome: 'B' }),
+      ValidationError
+    );
+  });
+});
+
+describe('8-Deck Shoe Probability & Effect-of-Removal (EOR)', () => {
+  it('returns exact 8-deck theoretical probabilities & House Edges with cardCountingActive=false when only B/P/T observed', () => {
+    const hands = makeHands(['B', 'P', 'B', 'T', 'P', 'B', 'B', 'P']);
+    const sp = analyzeShoeProbability(hands, { tableId: 'Baccarat-C07', shoeId: 'shoe-1' });
+
+    assert.equal(sp.shoeComposition.cardCountingActive, false);
+    assert.equal(sp.adjustedProbabilities.bankerProb, THEORETICAL_P_BANKER);
+    assert.equal(sp.adjustedProbabilities.playerProb, THEORETICAL_P_PLAYER);
+    assert.equal(sp.adjustedProbabilities.tieProb, THEORETICAL_P_TIE);
+    assert.equal(sp.evComparison.bankerEvPct, -1.06);
+    assert.equal(sp.evComparison.playerEvPct, -1.24);
+    assert.equal(sp.evComparison.tieEvPct, -14.36);
+    assert.equal(sp.evComparison.bestEvSide, 'B');
   });
 
-  it('blocks Buy Bonus when ROI is negative or cost exceeds bankroll safety threshold', () => {
-    const spins = makeSpins(20, () => ({
-      isBuyFeature: true,
-      buyFeatureCost: 200,
+  it('switches bestEvSide to Player in Super-6 commission-free mode', () => {
+    const hands = makeHands(['B', 'P', 'B']);
+    const sp = analyzeShoeProbability(hands, { isCommissionFree: true });
+    assert.equal(sp.evComparison.bankerEvPct, -1.46);
+    assert.equal(sp.evComparison.playerEvPct, -1.24);
+    assert.equal(sp.evComparison.bestEvSide, 'P');
+  });
+
+  it('activates EOR card counting when cardsObserved are supplied and detects Player-favorable 4-depleted shoe', () => {
+    // Remove thirty-two 4s + twenty 3s + twenty 2s from shoe (strongly shifts EV toward Player!)
+    const hands = makeHands(['B', 'P', 'B', 'P', 'B', 'P', 'B', 'P'], (i) => ({
+      cardsObserved: i < 4 ? [4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 2, 2, 2, 2] : [3, 2, 1, 1, 13, 12]
+    }));
+    const sp = analyzeShoeProbability(hands, { tableId: 'Baccarat-C07', shoeId: 'shoe-1' });
+    assert.equal(sp.shoeComposition.cardCountingActive, true);
+    assert.ok(sp.shoeComposition.cardsSeenCount > 0);
+    assert.ok(sp.shoeComposition.remainingCards < 416);
+    assert.ok(sp.evComparison.playerEvPct > sp.evComparison.bankerEvPct);
+    assert.equal(sp.evComparison.bestEvSide, 'P');
+  });
+});
+
+describe('Roadmap Engine (Bead Plate, Big Road, Derived Roads & Independence)', () => {
+  it('builds Bead Plate, Big Road with Tie slashes & Dragon Tail, and 3 Derived Roads', () => {
+    // Sequence: B B B T B B B B B (8 B total with 1 Tie -> Dragon Tail on Big Road!) then P P B P B P
+    const seq = ['B', 'B', 'B', 'T', 'B', 'B', 'B', 'B', 'B', 'P', 'P', 'B', 'P', 'B', 'P'];
+    const hands = makeHands(seq);
+    const rm = analyzeRoadmap(hands);
+
+    assert.equal(rm.totalHands, 15);
+    assert.equal(rm.counts.banker, 10);
+    assert.equal(rm.counts.player, 4);
+    assert.equal(rm.counts.tie, 1);
+
+    // Bead Plate: 6 rows, 15 cells -> 3 columns
+    assert.equal(rm.beadPlate.rows, 6);
+    assert.equal(rm.beadPlate.cols, 3);
+    assert.equal(rm.beadPlate.cells[6].row, 0);
+    assert.equal(rm.beadPlate.cells[6].col, 1);
+
+    // Big Road: Tie did NOT start a new column; first col has length 8 Bankers with 1 Tie attached
+    assert.equal(rm.bigRoad.logicalColumns[0].side, 'B');
+    assert.equal(rm.bigRoad.logicalColumns[0].length, 8);
+    assert.equal(rm.bigRoad.logicalColumns[0].entries[2].tieCount, 1);
+    assert.ok(rm.bigRoad.dragonTailCount >= 2);
+
+    // Derived roads populated & deterministic
+    assert.ok(rm.derivedRoads.bigEyeBoy.totalMarks > 0);
+    assert.ok(rm.derivedRoads.smallRoad.totalMarks > 0);
+    assert.ok(rm.derivedRoads.cockroachPig.totalMarks > 0);
+    assert.equal(rm.independenceTests.predictivePatternClaim, false);
+    assert.match(rm.independenceTests.patternConclusion, /không đảm bảo trúng/i);
+  });
+});
+
+describe('Risk Management & Anti-Martingale Enforcement', () => {
+  it('strictly blocks Martingale doubling after losing streaks and reduces bet or stops session', () => {
+    // 5 consecutive losing bets of 200 on 10,000 bankroll (balance drops to 9,000, loss streak = 5)
+    const hands = makeHands(['P', 'P', 'P', 'P', 'P'], (i) => ({
+      betSide: 'B',
       betAmount: 200,
-      winAmount: 100 // -50% ROI
-    }));
-    const res = analyzeBuyFeature(spins, { remainingBankroll: 600, minSamples: 15 });
-    assert.equal(res.sufficientSample, true);
-    assert.equal(res.shouldAvoidBuy, true);
-    assert.ok(Math.abs(res.observedRoi - -0.5) < 1e-9);
-    assert.equal(res.exceedsBankrollLimit, true);
-  });
-});
-
-describe('Pattern & Trend Engine', () => {
-  it('tracks streaks, moving windows, and forbids predictive determinism', () => {
-    const spins = makeSpins(40, (i) => ({
-      winAmount: i >= 30 ? 0 : (i % 2 === 0 ? 20 : 0)
-    }));
-    const res = analyzePatternTrend(spins);
-    assert.equal(res.predictiveDeterminism, false);
-    // index 29 is odd -> 0 win, plus indices 30..39 -> 11 consecutive losses
-    assert.equal(res.streaks.currentLossStreak, 11);
-    assert.ok(res.streaks.maxLossStreak >= 11);
-    assert.equal(res.movingWindows.w10.hitRate, 0);
-  });
-});
-
-describe('RTP, Volatility, Risk Management & Gambler Fallacy Blocking', () => {
-  it('never increases bet after a losing streak and triggers GIẢM CƯỢC or DỪNG PHIÊN on drawdown', () => {
-    // 30 losing spins causing drawdown
-    const losingSpins = makeSpins(30, (i) => ({
-      betAmount: 20,
       winAmount: 0,
-      balanceBefore: 1000 - i * 20,
-      balanceAfter: 1000 - (i + 1) * 20
+      balanceBefore: 10000 - i * 200,
+      balanceAfter: 10000 - (i + 1) * 200
     }));
-
-    const rtpVol = analyzeRtpVolatility(losingSpins, {
-      initialBankroll: 1000,
-      theoreticalRtp: 0.96,
-      baseBet: 20
-    });
-    const pattern = analyzePatternTrend(losingSpins);
+    const sp = analyzeShoeProbability(hands);
     const risk = evaluateRiskManagement({
-      initialBankroll: 1000,
-      currentBankroll: rtpVol.currentBankroll, // 400 -> 60% loss!
-      currentBet: 20,
-      baseBet: 20,
-      stopLossPct: 0.35,
-      rtpVolatility: rtpVol,
-      patternTrend: pattern,
-      dataAdequacy: 'LOW'
+      hands,
+      initialBankroll: 10000,
+      currentBankroll: 9000,
+      currentBet: 200,
+      baseBet: 200,
+      stopLossPct: 0.3,
+      maxBetFraction: 0.02,
+      shoeProbability: sp
     });
 
-    assert.equal(risk.gamblersFallacyBlocked, true);
+    assert.equal(risk.martingaleBlocked, true);
     assert.equal(risk.increaseAfterLossAllowed, false);
-    assert.equal(risk.canConsiderIncrease, false);
+    assert.equal(risk.currentLossStreak, 5);
+    assert.equal(risk.shouldReduceBet, true);
+    assert.ok(risk.recommendedBetAmount < 200);
+    assert.ok(risk.recommendedBetAmount <= risk.maxSafeBet);
+  });
+
+  it('triggers DỪNG PHIÊN on stop-loss and take-profit limits', () => {
+    const hands = makeHands(['P', 'P'], (i) => ({
+      betSide: 'B',
+      betAmount: 1500,
+      winAmount: 0,
+      balanceBefore: 10000 - i * 1500,
+      balanceAfter: 10000 - (i + 1) * 1500
+    }));
+    const sp = analyzeShoeProbability(hands);
+    const risk = evaluateRiskManagement({
+      hands,
+      initialBankroll: 10000,
+      currentBankroll: 7000, // 30% loss
+      currentBet: 100,
+      baseBet: 100,
+      stopLossPct: 0.3,
+      shoeProbability: sp
+    });
     assert.equal(risk.stopLossReached, true);
     assert.equal(risk.shouldStopSession, true);
-    assert.equal(risk.recommendedBet, 0);
-  });
-
-  it('suggests GIẢM CƯỢC when bet exceeds safe fraction of bankroll without hitting stop-loss', () => {
-    const spins = makeSpins(25, (i) => ({
-      betAmount: 30, // 3% of 1000 bankroll > 2% safe limit
-      winAmount: i % 2 === 0 ? 55 : 0
-    }));
-    const rtpVol = analyzeRtpVolatility(spins, { initialBankroll: 1000, baseBet: 30 });
-    const pattern = analyzePatternTrend(spins);
-    const risk = evaluateRiskManagement({
-      initialBankroll: 1000,
-      currentBankroll: rtpVol.currentBankroll,
-      currentBet: 30,
-      baseBet: 30,
-      stopLossPct: 0.5,
-      rtpVolatility: rtpVol,
-      patternTrend: pattern,
-      dataAdequacy: 'LOW'
-    });
-
-    assert.equal(risk.shouldStopSession, false);
-    assert.equal(risk.shouldReduceBet, true);
-    assert.ok(risk.recommendedBet < 30);
+    assert.equal(risk.recommendedBetAmount, 0);
   });
 });
 
-describe('Session History, Confidence & Recommendation Synthesis', () => {
-  it('enforces gameId isolation in cross-session comparisons', () => {
-    const spins = makeSpins(12);
-    const current = summarizeSession(spins, { sessionId: 'curr', gameId: 'game-a', bankroll: 1000 });
-    const hist = [
-      { sessionId: 'h1', gameId: 'game-a', totalSpins: 50, totalBet: 500, totalWin: 480, totalScatterHits: 4 },
-      { sessionId: 'h2', gameId: 'game-b', totalSpins: 100, totalBet: 1000, totalWin: 5000, totalScatterHits: 90 }
-    ];
-    const cmp = compareSessionsByGame('game-a', hist, current);
-    assert.equal(cmp.crossGameIsolationVerified, true);
-    assert.equal(cmp.excludedForeignGameCount, 1);
-    assert.equal(cmp.priorSessionsCount, 1);
-    assert.equal(cmp.historicalTotals.spins, 50);
+describe('Forecast, Hand History & Honest Recommendation Engine', () => {
+  it('outputs Banker in standard 5% mode, Player in Super-6, Standing Out on 5-loss streak, and never recommends Tie', () => {
+    assert.equal(roundToPracticalChip(4800, 10000), 5000);
 
-    const phases = comparePhases(spins);
-    assert.equal(phases.sufficientForPhaseComparison, true);
-    assert.equal(phases.phases.length, 3);
-  });
-
-  it('gates insufficient samples and weights recognitionConfidence & calibration', () => {
-    const smallSpins = makeSpins(8, () => ({ recognitionConfidence: 0.6 }));
-    const conf = evaluateConfidence(smallSpins, {
-      calibrationMetrics: { evaluatedCount: 20, calibrationError: 0.2, brierWin: 0.25 }
-    });
-    assert.equal(conf.dataAdequacy, 'INSUFFICIENT');
-    assert.equal(conf.sampleGatePassed, false);
-    assert.ok(conf.confidence < 0.25);
-  });
-
-  it('produces valid Recommendations across statuses with sourceSpinIds traceability', () => {
-    // 1. Insufficient data -> GIỮ NGUYÊN
-    const fewSpins = makeSpins(5, () => ({ betAmount: 5, winAmount: 5 }));
-    const prob1 = analyzeProbabilities(fewSpins);
-    const sc1 = analyzeScatterBonus(fewSpins);
-    const bf1 = analyzeBuyFeature(fewSpins, { remainingBankroll: 1000 });
-    const pt1 = analyzePatternTrend(fewSpins);
-    const rv1 = analyzeRtpVolatility(fewSpins, { initialBankroll: 1000, baseBet: 5 });
-    const cf1 = evaluateConfidence(fewSpins);
-    const rk1 = evaluateRiskManagement({
-      initialBankroll: 1000,
-      currentBankroll: 1000,
-      currentBet: 5,
-      baseBet: 5,
-      rtpVolatility: rv1,
-      patternTrend: pt1,
-      dataAdequacy: cf1.dataAdequacy
-    });
-    const rec1 = buildRecommendation({
-      spins: fewSpins,
-      sessionConfig: { gameId: 'game-a', sessionId: 'sess-1', baseBet: 5 },
-      probability: prob1,
-      scatterBonus: sc1,
-      buyFeature: bf1,
-      patternTrend: pt1,
-      rtpVolatility: rv1,
-      riskManagement: rk1,
-      confidenceResult: cf1
-    });
-
-    assert.ok(RECOMMENDATION_STATUSES.includes(rec1.status));
-    assert.equal(rec1.status, 'GIỮ NGUYÊN');
-    assert.equal(rec1.statisticalBasis.sourceSpinIds.length, 5);
-    assert.ok(rec1.indeterminableFactors.length > 0);
-
-    // 2. CÂN NHẮC TĂNG when bankroll grew comfortably, sample adequate, bet conservative
-    const winningSpins = makeSpins(50, (i) => ({
-      betAmount: 5,
-      winAmount: i % 2 === 0 ? 20 : 5, // steady growth
-      balanceBefore: 1000 + i * 7.5,
-      balanceAfter: 1000 + (i + 1) * 7.5
+    const hands = makeHands(['B', 'P', 'B', 'B', 'P', 'T', 'B', 'P', 'B', 'P'], () => ({
+      betSide: 'B',
+      betAmount: 100,
+      winAmount: 195
     }));
-    const prob2 = analyzeProbabilities(winningSpins);
-    const sc2 = analyzeScatterBonus(winningSpins);
-    const bf2 = analyzeBuyFeature(winningSpins, { remainingBankroll: 1375 });
-    const pt2 = analyzePatternTrend(winningSpins);
-    const rv2 = analyzeRtpVolatility(winningSpins, { initialBankroll: 1000, baseBet: 5 });
-    const cf2 = evaluateConfidence(winningSpins);
-    const rk2 = evaluateRiskManagement({
-      initialBankroll: 1000,
-      currentBankroll: 1375,
-      currentBet: 5,
-      baseBet: 5,
-      rtpVolatility: rv2,
-      patternTrend: pt2,
-      dataAdequacy: cf2.dataAdequacy
+    const spStd = analyzeShoeProbability(hands, { isCommissionFree: false });
+    const rm = analyzeRoadmap(hands);
+    const rkStd = evaluateRiskManagement({
+      hands,
+      initialBankroll: 10000,
+      currentBankroll: 10500,
+      currentBet: 100,
+      baseBet: 100,
+      shoeProbability: spStd
     });
-    const rec2 = buildRecommendation({
-      spins: winningSpins,
-      sessionConfig: { gameId: 'game-a', sessionId: 'sess-1', baseBet: 5 },
-      probability: prob2,
-      scatterBonus: sc2,
-      buyFeature: bf2,
-      patternTrend: pt2,
-      rtpVolatility: rv2,
-      riskManagement: rk2,
-      confidenceResult: cf2
-    });
-
-    assert.equal(rec2.status, 'CÂN NHẮC TĂNG');
-    assert.ok(rec2.suggestedBet > rec2.currentBet);
-
-    // 3. KHÔNG NÊN MUA BONUS when evaluating Buy Feature with insufficient samples
-    const rec3 = buildRecommendation({
-      spins: fewSpins,
-      sessionConfig: { gameId: 'game-a', sessionId: 'sess-1', baseBet: 5, buyFeaturePrice: 500 },
-      probability: prob1,
-      scatterBonus: sc1,
-      buyFeature: analyzeBuyFeature(fewSpins, { configuredBuyPrice: 500, remainingBankroll: 1000 }),
-      patternTrend: pt1,
-      rtpVolatility: rv1,
-      riskManagement: rk1,
-      confidenceResult: cf1,
-      options: { evaluatingBuyFeature: true }
-    });
-    assert.equal(rec3.status, 'KHÔNG NÊN MUA BONUS');
-    assert.ok(rec3.simpleDecision);
-    assert.equal(rec3.simpleDecision.betAction, 'GIỮ NGUYÊN');
-    assert.equal(rec3.simpleDecision.buyBonusDecision, 'KHÔNG NÊN MUA HŨ');
-  });
-
-  it('surfaces simpleDecision with practical denominations, safeBetRange, and hasBuyFeature=false support', () => {
-    // Practical VND-scale rounding
-    assert.equal(roundToPracticalDenomination(0), 0);
-    assert.equal(roundToPracticalDenomination(4900, 10000), 5000);
-    assert.equal(roundToPracticalDenomination(4900, 4500), 4000);
-    assert.equal(roundToPracticalDenomination(1000, 2000), 1000);
-
-    // Game without Buy Feature (e.g. PG Mahjong Ways 2) with 1,000,000đ bankroll
-    const spins = makeSpins(25, (i) => ({
-      gameId: 'PG-MahjongWays2',
-      betAmount: 5000,
-      winAmount: i % 3 === 0 ? 12000 : 0,
-      balanceBefore: 1000000,
-      balanceAfter: 1000000
-    }));
-    const prob = analyzeProbabilities(spins);
-    const sc = analyzeScatterBonus(spins);
-    const bf = analyzeBuyFeature(spins, { hasBuyFeature: false, remainingBankroll: 1000000 });
-    assert.equal(bf.hasBuyFeature, false);
-    assert.equal(bf.buyBonusDecision, 'GAME KHÔNG CÓ MUA HŨ');
-    assert.equal(bf.maxSafeBuyPrice, 0);
-
-    const pt = analyzePatternTrend(spins);
-    const rv = analyzeRtpVolatility(spins, { initialBankroll: 1000000, baseBet: 5000 });
-    const cf = evaluateConfidence(spins);
-    const rk = evaluateRiskManagement({
-      initialBankroll: 1000000,
-      currentBankroll: 1000000,
-      currentBet: 5000,
-      baseBet: 5000,
-      rtpVolatility: rv,
-      patternTrend: pt,
-      dataAdequacy: cf.dataAdequacy
-    });
-
-    const rec = buildRecommendation({
-      spins,
-      sessionConfig: { gameId: 'PG-MahjongWays2', sessionId: 'mw2-1', baseBet: 5000, hasBuyFeature: false },
-      probability: prob,
-      scatterBonus: sc,
-      buyFeature: bf,
-      patternTrend: pt,
-      rtpVolatility: rv,
-      riskManagement: rk,
+    const cf = evaluateConfidence(hands, { shoeProbability: spStd });
+    const recStd = buildRecommendation({
+      hands,
+      sessionConfig: { tableId: 'C07', shoeId: 'shoe-1', baseBet: 100 },
+      shoeProbability: spStd,
+      roadmap: rm,
+      riskManagement: rkStd,
       confidenceResult: cf
     });
 
-    assert.ok(SIMPLE_BET_ACTIONS.includes(rec.simpleDecision.betAction));
-    assert.ok(BUY_BONUS_DECISIONS.includes(rec.simpleDecision.buyBonusDecision));
-    assert.equal(rec.simpleDecision.buyBonusDecision, 'GAME KHÔNG CÓ MUA HŨ');
-    assert.equal(rec.simpleDecision.maxSafeBuyPrice, 0);
-    assert.ok(rec.simpleDecision.safeBetRange.min > 0);
-    assert.ok(rec.simpleDecision.safeBetRange.max >= rec.simpleDecision.safeBetRange.min);
-    assert.ok(rec.simpleDecision.safeBetRange.max <= 20000);
-    assert.equal(typeof rec.simpleDecision.plainReason, 'string');
-    assert.ok(rec.simpleDecision.plainReason.length > 10);
+    assert.ok(RECOMMENDATION_STATUSES.includes(recStd.status));
+    assert.equal(recStd.status, 'ĐẶT NHÀ CÁI (BANKER)');
+    assert.ok(SIMPLE_BET_ACTIONS.includes(recStd.simpleDecision.betAction));
+    assert.equal(recStd.simpleDecision.betSide, 'B');
+    assert.notEqual(recStd.simpleDecision.betSide, 'T');
+    assert.equal(recStd.statisticalBasis.sourceHandIds.length, 10);
+
+    // Super-6 mode recommends Player
+    const spSuper6 = analyzeShoeProbability(hands, { isCommissionFree: true });
+    const recSuper6 = buildRecommendation({
+      hands,
+      sessionConfig: { tableId: 'C07', shoeId: 'shoe-1', baseBet: 100, isCommissionFree: true },
+      shoeProbability: spSuper6,
+      roadmap: rm,
+      riskManagement: rkStd,
+      confidenceResult: cf
+    });
+    assert.equal(recSuper6.status, 'ĐẶT NHÀ CON (PLAYER)');
+    assert.equal(recSuper6.simpleDecision.betSide, 'P');
+
+    // 5-loss cool-down -> TẠM DỪNG / QUAN SÁT
+    const lossHands = makeHands(['P', 'P', 'P', 'P', 'P'], (i) => ({
+      betSide: 'B',
+      betAmount: 100,
+      winAmount: 0,
+      balanceBefore: 10000 - i * 100,
+      balanceAfter: 10000 - (i + 1) * 100
+    }));
+    const rkLoss = evaluateRiskManagement({
+      hands: lossHands,
+      initialBankroll: 10000,
+      currentBankroll: 9500,
+      currentBet: 100,
+      baseBet: 100,
+      shoeProbability: spStd
+    });
+    const recCool = buildRecommendation({
+      hands: lossHands,
+      sessionConfig: { tableId: 'C07', shoeId: 'shoe-1', baseBet: 100 },
+      shoeProbability: spStd,
+      roadmap: analyzeRoadmap(lossHands),
+      riskManagement: rkLoss,
+      confidenceResult: evaluateConfidence(lossHands, { shoeProbability: spStd })
+    });
+    assert.equal(recCool.status, 'TẠM DỪNG / QUAN SÁT');
+    assert.equal(recCool.simpleDecision.betAction, 'ĐỨNG NGOÀI');
+    assert.equal(recCool.simpleDecision.betSide, null);
+    assert.equal(recCool.simpleDecision.recommendedBetAmount, 0);
+
+    // Forecast & Hand history
+    const forecast = buildNextHandForecast({ hands, shoeProbability: spStd });
+    assert.ok(Math.abs(forecast.bankerProbPct + forecast.playerProbPct + forecast.tieProbPct - 100) < 0.05);
+    assert.equal(forecast.mostLikelySide, 'B');
+    const history = buildHandHistory(hands, { limit: 5 });
+    assert.equal(history.length, 5);
+    assert.equal(history[0].handIndex, 9);
+  });
+});
+
+describe('Gemini advisor merge & parsing', () => {
+  it('parses fenced JSON and never lets Gemini recommend Tie or override stop-loss', () => {
+    const parsed = parseGeminiJson('```json\n{"suggestedSide":"P","confidence":0.7,"vietnameseReason":"Cầu nhảy 1-1"}\n```');
+    const advice = normalizeGeminiAdvice({ ...parsed, suggestedSide: 'T' });
+    assert.equal(advice.suggestedSide, 'B');
+
+    const prompt = buildGeminiPrompt(
+      buildGeminiSnapshot({
+        session: { tableId: 'C07', shoeId: 's1', isCommissionFree: false },
+        handHistory: [{ outcome: 'B' }, { outcome: 'B' }, { outcome: 'P' }],
+        roadmap: { totalHands: 3, counts: { banker: 2, player: 1, tie: 0 }, patterns: { currentStreak: { side: 'P', length: 1 } } },
+        nextHandForecast: { bankerProbPct: 45.9, playerProbPct: 44.6, tieProbPct: 9.5 },
+        evComparison: { bankerEvPct: -1.06, playerEvPct: -1.24 },
+        recommendation: { status: 'ĐẶT NHÀ CÁI (BANKER)', simpleDecision: { betSide: 'B' } }
+      })
+    );
+    assert.match(prompt, /KHÔNG bao giờ đề xuất cửa Hòa/);
+    assert.match(prompt, /BBP|B.*P/);
+
+    const stopped = applyGeminiAdvice(
+      {
+        evComparison: { bankerEvPct: -1.06, playerEvPct: -1.24 },
+        recommendation: {
+          status: 'DỪNG PHIÊN',
+          simpleDecision: { betSide: null, betAction: 'DỪNG PHIÊN', plainReason: 'Cắt lỗ' }
+        },
+        simpleDecision: { betSide: null, betAction: 'DỪNG PHIÊN', plainReason: 'Cắt lỗ' }
+      },
+      { suggestedSide: 'P', confidence: 0.9, vietnameseReason: 'Theo bệt', patternRead: 'bệt', followStreak: true }
+    );
+    assert.equal(stopped.simpleDecision.betAction, 'DỪNG PHIÊN');
+    assert.equal(stopped.simpleDecision.betSide, null);
+    assert.equal(stopped.geminiAdvisor.guarantee, false);
+  });
+
+  it('uses mocked Gemini JSON and agrees with Banker EV', async () => {
+    const fetchImpl = async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        candidates: [
+          {
+            content: {
+              parts: [
+                {
+                  text: JSON.stringify({
+                    suggestedSide: 'B',
+                    confidence: 0.61,
+                    patternRead: 'Bệt Nhà Cái 3 tay',
+                    vietnameseReason: 'Cầu đang bệt Nhà Cái, ưu tiên B nhưng không chắc chắn.',
+                    followStreak: true,
+                    caution: 'Không đảm bảo trúng'
+                  })
+                }
+              ]
+            }
+          }
+        ]
+      })
+    });
+
+    const advisor = new GeminiAdvisor({ apiKey: 'test-key-123456', model: DEFAULT_GEMINI_MODEL, fetchImpl });
+    const enhanced = await advisor.enhance(
+      {
+        session: { tableId: 'C07', shoeId: 'shoe-1' },
+        handHistory: [{ outcome: 'B', handIndex: 0 }, { outcome: 'B', handIndex: 1 }],
+        roadmap: {
+          totalHands: 2,
+          counts: { banker: 2, player: 0, tie: 0 },
+          patterns: { currentStreak: { side: 'B', length: 2 }, chopRate: 0, twoByTwoRate: 0, patternLabel: 'bệt' }
+        },
+        nextHandForecast: { bankerProbPct: 45.9, playerProbPct: 44.6, tieProbPct: 9.5 },
+        evComparison: { bankerEvPct: -1.06, playerEvPct: -1.24 },
+        recommendation: {
+          status: 'ĐẶT NHÀ CÁI (BANKER)',
+          simpleDecision: { betSide: 'B', betAction: 'ĐẶT NHÀ CÁI (B)', plainReason: 'EV Banker tốt hơn' }
+        },
+        simpleDecision: { betSide: 'B', betAction: 'ĐẶT NHÀ CÁI (B)', plainReason: 'EV Banker tốt hơn' }
+      },
+      { waitMs: 2000 }
+    );
+
+    assert.equal(enhanced.geminiAdvisor.status, 'ready');
+    assert.equal(enhanced.geminiAdvisor.model, 'gemini-3.5-flash-lite');
+    assert.equal(enhanced.geminiAdvisor.suggestedSide, 'B');
+    assert.equal(enhanced.geminiAdvisor.applied, 'gemini-agrees');
+    assert.equal(enhanced.simpleDecision.betSide, 'B');
+    assert.match(enhanced.simpleDecision.plainReason, /Gemini/);
+  });
+
+  it('unwraps 1-element array JSON, masks API key in describe(), handles setConfig, fallback & testConnection', async () => {
+    assert.equal(DEFAULT_GEMINI_MODEL, 'gemini-3.5-flash-lite');
+    assert.ok(GEMINI_MODEL_FALLBACKS.includes('gemini-flash-lite-latest'));
+    assert.ok(VERIFIED_GEMINI_MODELS.some((m) => m.id === 'gemini-3.5-flash-lite' && m.recommended));
+
+    // Array-wrapped JSON parsing (e.g. gemini-3-flash-preview style)
+    const arrParsed = parseGeminiJson('```json\n[{"suggestedSide":"P","confidence":0.62,"vietnameseReason":"Cầu 1-1"}]\n```');
+    assert.equal(arrParsed.suggestedSide, 'P');
+    const proseArrParsed = parseGeminiJson('Result: [{"suggestedSide":"B","confidence":0.55}]');
+    assert.equal(proseArrParsed.suggestedSide, 'B');
+
+    const rawSecret = 'AQ.SecretKeyValue987654321XYZ';
+    const calledUrls = [];
+    const fetchImpl = async (url) => {
+      calledUrls.push(url);
+      if (url.includes('gemini-4-hydrogen')) {
+        return { ok: false, status: 404, json: async () => ({ error: { message: 'Model retired' } }) };
+      }
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          candidates: [
+            {
+              content: {
+                parts: [
+                  {
+                    text: JSON.stringify([{
+                      suggestedSide: 'P',
+                      confidence: 0.64,
+                      patternRead: 'Nhảy 1-1',
+                      vietnameseReason: 'Fallback thành công sang gemini-3.5-flash-lite.',
+                      followStreak: false,
+                      caution: 'Không đảm bảo trúng'
+                    }])
+                  }
+                ]
+              }
+            }
+          ]
+        })
+      };
+    };
+
+    const advisor = new GeminiAdvisor({ apiKey: rawSecret, model: 'gemini-4-hydrogen', fetchImpl });
+    const descBefore = advisor.describe();
+    assert.equal(descBefore.hasApiKey, true);
+    assert.equal(descBefore.keyPreview, 'AQ.Se...XYZ');
+    assert.equal(JSON.stringify(descBefore).includes(rawSecret), false);
+
+    // Fallback from 404 gemini-4-hydrogen -> gemini-3.5-flash-lite
+    const sampleAnalysis = {
+      session: { tableId: 'C07', shoeId: 'shoe-fallback' },
+      handHistory: [{ outcome: 'B', handIndex: 0 }],
+      roadmap: { totalHands: 1, counts: { banker: 1, player: 0, tie: 0 }, patterns: { currentStreak: { side: 'B', length: 1 } } },
+      nextHandForecast: { bankerProbPct: 45.9, playerProbPct: 44.6, tieProbPct: 9.5 },
+      evComparison: { bankerEvPct: -1.06, playerEvPct: -1.24 },
+      recommendation: {
+        status: 'ĐẶT NHÀ CÁI (BANKER)',
+        simpleDecision: { betSide: 'B', betAction: 'ĐẶT NHÀ CÁI (B)', plainReason: 'EV Banker' }
+      },
+      simpleDecision: { betSide: 'B', betAction: 'ĐẶT NHÀ CÁI (B)', plainReason: 'EV Banker' }
+    };
+
+    const enhanced = await advisor.enhance(sampleAnalysis, { waitMs: 2000 });
+    assert.equal(enhanced.geminiAdvisor.model, 'gemini-3.5-flash-lite');
+    assert.equal(advisor.describe().model, 'gemini-3.5-flash-lite');
+    assert.ok(calledUrls.some((u) => u.includes('gemini-4-hydrogen')));
+    assert.ok(calledUrls.some((u) => u.includes('gemini-3.5-flash-lite')));
+    assert.ok(advisor.cache.size === 1);
+
+    // setConfig switches model & clears cache
+    const updatedDesc = advisor.setConfig({ model: 'gemini-3.6-flash' });
+    assert.equal(updatedDesc.preferredModel, 'gemini-3.6-flash');
+    assert.equal(updatedDesc.model, 'gemini-3.6-flash');
+    assert.equal(advisor.cache.size, 0);
+
+    // testConnection mocked
+    const pingOk = await advisor.testConnection();
+    assert.equal(pingOk.ok, true);
+    assert.equal(pingOk.model, 'gemini-3.6-flash');
+    assert.equal(pingOk.error, null);
+    assert.ok(pingOk.latencyMs >= 0);
+
+    // testConnection with missing key fails cleanly
+    const pingNoKey = await advisor.testConnection({ apiKey: '' });
+    assert.equal(pingNoKey.ok, false);
+    assert.match(pingNoKey.error, /GEMINI_API_KEY/);
   });
 });

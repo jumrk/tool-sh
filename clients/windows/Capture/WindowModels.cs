@@ -37,21 +37,16 @@ public static class WindowFilter
 
     private static readonly string[] GamePriorityKeywords =
     {
-        "navigation",
-        "đường mạt chược",
-        "duong mat chuoc",
-        "mahjong",
-        "gates",
-        "super ace",
+        "baccarat",
+        "sexy",
+        "evolution",
+        "wm",
+        "dg",
+        "sa",
         "shbet",
-        "pg",
-        "jili",
-        "pp",
-        "pragmatic",
+        "sssh96",
         "casino",
-        "nổ hũ",
-        "no hu",
-        "slot"
+        "live"
     };
 
     private static readonly string[] BrowserKeywords =
@@ -68,7 +63,8 @@ public static class WindowFilter
     private static readonly string[] SelfExclusionSubstrings =
     {
         "slotintel",
-        "slot intel"
+        "slot intel",
+        "baccarat intel"
     };
 
     public static bool IsCandidateWindow(WindowInfo window, string? titleFilter = null, int minWidth = 240, int minHeight = 160)

@@ -10,37 +10,50 @@ import org.junit.Test
 class AnalysisRepositoryTest {
 
     @Test
-    fun parseAnalysisSnapshot_decodesAllFiveVietnameseStatuses() {
+    fun parseAnalysisSnapshot_decodesAllFourBaccaratRecommendationStatuses() {
         RecommendationStatus.entries.forEach { expected ->
             val json = """
                 {
                   "ok": true,
                   "session": {
-                    "sessionId": "and-sess-1",
-                    "gameId": "PG-Mahjong",
-                    "gameName": "Mahjong Ways 2",
-                    "totalSpins": 55
+                    "sessionId": "and-bac-1",
+                    "tableId": "baccarat-c07",
+                    "tableName": "Baccarat C07",
+                    "totalHands": 43
+                  },
+                  "simpleDecision": {
+                    "betSide": "B",
+                    "betAction": "ĐẶT NHÀ CÁI (B)",
+                    "recommendedBetAmount": 2000,
+                    "safeBetRange": { "min": 1000, "max": 8000 },
+                    "evSummary": "EV: B -1.06% | P -1.24% | Tránh Hòa (-14.36%)",
+                    "plainReason": "Ưu tiên Nhà Cái (1.06% House Edge)."
                   },
                   "recommendation": {
-                    "predictionId": "pred-55",
+                    "predictionId": "pred-43",
                     "status": "${expected.label}",
-                    "currentBet": 5000,
-                    "suggestedBet": 2500,
-                    "reason": "Quản trị rủi ro",
+                    "currentBet": 2000,
+                    "suggestedBet": 2000,
+                    "reason": "Quản trị rủi ro Baccarat",
                     "confidence": 0.74
                   },
-                  "scatterBonus": {
-                    "scatterCount": 6,
-                    "spinsSinceLastScatter": 16,
-                    "hypothesisVerdict": "RNG độc lập — chưa có bằng chứng sắp nổ"
+                  "roadmap": {
+                    "bankerCount": 21,
+                    "playerCount": 17,
+                    "tieCount": 5,
+                    "totalHands": 43,
+                    "currentStreakSide": "B",
+                    "currentStreakLength": 2,
+                    "bigEyeBoy": ["R", "B"]
                   },
-                  "rtpVolatility": {
-                    "observedRtp": 91.8,
-                    "theoreticalRtp": 96.95,
-                    "sampleAdequacy": "Trung bình"
+                  "nextHandForecast": {
+                    "bankerProbPct": 45.86,
+                    "playerProbPct": 44.62,
+                    "tieProbPct": 9.52,
+                    "cardCountingActive": false
                   },
                   "risk": {
-                    "warning": "Drawdown 15%",
+                    "warning": "Drawdown 8% — không Martingale",
                     "stopLossTriggered": false
                   }
                 }
@@ -48,10 +61,11 @@ class AnalysisRepositoryTest {
 
             val snapshot = AnalysisRepository.parseAnalysisSnapshot(json)
             assertEquals(expected, snapshot.recommendation.status)
-            assertEquals("Mahjong Ways 2", snapshot.session?.gameName)
-            assertEquals(55, snapshot.session?.totalSpins)
-            assertEquals(16, snapshot.scatterBonus.spinsSinceLastScatter)
-            assertEquals(91.8, snapshot.rtpVolatility.observedRtp ?: 0.0, 0.001)
+            assertEquals("Baccarat C07", snapshot.session?.tableName)
+            assertEquals(43, snapshot.session?.totalHands)
+            assertEquals(21, snapshot.roadmap.bankerCount)
+            assertEquals(45.86, snapshot.nextHandForecast.bankerProbPct, 0.01)
+            assertEquals("ĐẶT NHÀ CÁI (B)", snapshot.simpleDecision.betAction)
         }
     }
 
@@ -60,30 +74,33 @@ class AnalysisRepositoryTest {
         val presenterJson = """
             {
               "ok": true,
-              "session": { "sessionId": "and-live-1", "gameId": "PG-Mahjong", "gameName": "Mahjong Ways 2", "totalSpins": 40 },
+              "session": { "sessionId": "and-live-1", "tableId": "baccarat-c07", "tableName": "Baccarat C07", "totalHands": 44 },
+              "simpleDecision": {
+                "betSide": "P",
+                "betAction": "ĐẶT NHÀ CON (P)",
+                "recommendedBetAmount": 1000,
+                "safeBetRange": { "min": 1000, "max": 4000 },
+                "evSummary": "EV: B -1.46% | P -1.24% | Tránh Hòa (-14.36%)"
+              },
               "recommendation": {
-                "predictionId": "pred-40",
-                "status": "GIẢM CƯỢC",
-                "currentBet": 10000,
-                "suggestedBet": 5000,
-                "expectedRisk": { "riskLevel": "HIGH", "riskOfRuin": 0.35 },
-                "expectedRiskSummary": "Mức HIGH • Nguy cơ cháy vốn: 35.0%",
-                "dataAdequacy": { "level": "MODERATE", "label": "Trung bình" },
+                "predictionId": "pred-44",
+                "status": "ĐẶT NHÀ CON (PLAYER)",
+                "currentBet": 2000,
+                "suggestedBet": 1000,
+                "expectedRisk": { "riskLevel": "HIGH" },
+                "expectedRiskSummary": "Mức HIGH • Giới hạn ≤2% vốn",
+                "dataAdequacy": { "level": "MODERATE", "label": "Ổn định" },
                 "confidence": 0.71,
                 "timestamp": 1795765000123
               },
-              "scatterBonus": {
-                "totalScatters": 5,
-                "spinsSinceLastScatter": 17,
-                "windowedFrequency": { "last20": { "count": 2, "rate": 0.1 } },
-                "hypothesisTest": { "verdict": "KHÔNG CÓ BẰNG CHỨNG", "pValue": 0.52 }
-              },
-              "rtpVolatility": {
-                "observedRtp": 0.88,
-                "observedRtpPct": 88.0,
-                "theoreticalRtp": 0.9695,
-                "theoreticalRtpPct": 96.95,
-                "sampleAdequacy": { "level": "MODERATE", "label": "Trung bình" }
+              "roadmap": {
+                "bankerCount": 21,
+                "playerCount": 18,
+                "tieCount": 5,
+                "totalHands": 44,
+                "bigEyeBoy": ["R"],
+                "smallRoad": ["B"],
+                "cockroachPig": ["R"]
               },
               "riskManagement": {
                 "riskLevel": "HIGH",
@@ -94,13 +111,10 @@ class AnalysisRepositoryTest {
         """.trimIndent()
 
         val snapshot = AnalysisRepository.parseAnalysisSnapshot(presenterJson)
-        assertEquals(RecommendationStatus.REDUCE_BET, snapshot.recommendation.status)
-        assertEquals("Mức HIGH • Nguy cơ cháy vốn: 35.0%", snapshot.recommendation.expectedRisk)
-        assertEquals("Trung bình", snapshot.recommendation.dataAdequacy)
-        assertEquals(5, snapshot.scatterBonus.scatterCount)
-        assertEquals("KHÔNG CÓ BẰNG CHỨNG", snapshot.scatterBonus.hypothesisVerdict)
-        assertEquals(88.0, snapshot.rtpVolatility.observedRtp ?: 0.0, 0.001)
-        assertEquals("Trung bình", snapshot.rtpVolatility.sampleAdequacy)
+        assertEquals(RecommendationStatus.BET_PLAYER, snapshot.recommendation.status)
+        assertEquals("Mức HIGH • Giới hạn ≤2% vốn", snapshot.recommendation.expectedRisk)
+        assertEquals("Ổn định", snapshot.recommendation.dataAdequacy)
+        assertEquals(44, snapshot.roadmap.totalHands)
         assertTrue(snapshot.risk.stopLossTriggered)
         assertEquals("Drawdown vượt ngưỡng 25%", snapshot.risk.warning)
     }
@@ -108,7 +122,7 @@ class AnalysisRepositoryTest {
     @Test
     fun frameRateLimiter_enforcesIntervalBounds() {
         var nowMs = 1_000L
-        val limiter = FrameRateLimiter(targetFps = 2.0) { nowMs } // 500ms interval
+        val limiter = FrameRateLimiter(targetFps = 2.0) { nowMs }
 
         assertTrue(limiter.shouldEmit())
         nowMs += 200L

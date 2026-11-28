@@ -1,11 +1,10 @@
-// Slot Intel Real-Time Telemetry & Quick-Decision Dashboard Client (ESM, zero dependencies)
+// Baccarat Intel Real-Time Telemetry & Quick-Decision Dashboard Client (ESM, zero dependencies)
 
 const state = {
   activeSessionId: null,
   sessions: [],
   analysis: null,
   backtest: null,
-  calibrationHistory: [],
   activeChart: 'balance',
   eventSource: null,
   replayRunning: false,
@@ -18,150 +17,41 @@ const state = {
 
 const $ = (id) => document.getElementById(id);
 
-const GAME_CATALOG = {
-  'universal-slot': {
-    gameId: 'universal-slot',
-    gameName: 'Nổ Hũ (Tự động)',
-    provider: 'Universal',
-    theoreticalRtp: 96.5,
-    hasBuyFeature: null,
-    windowTitle: 'Nổ Hũ (Tự động)',
+const TABLE_CATALOG = {
+  'universal-baccarat': {
+    tableId: 'universal-baccarat',
+    tableName: 'Baccarat (Tự động)',
+    provider: 'Live Casino',
+    isCommissionFree: false,
+    windowTitle: 'Baccarat',
   },
-  'PG-MahjongWays2': {
-    gameId: 'PG-MahjongWays2',
-    gameName: 'Mahjong Ways 2',
-    provider: 'PG Soft',
-    theoreticalRtp: 96.95,
-    hasBuyFeature: false,
-    windowTitle: 'PG Soft - Mahjong Ways 2',
+  'baccarat-c07': {
+    tableId: 'baccarat-c07',
+    tableName: 'Baccarat C07',
+    provider: 'Live Casino',
+    isCommissionFree: false,
+    windowTitle: 'Baccarat C07',
   },
-  'PG-MahjongWays1': {
-    gameId: 'PG-MahjongWays1',
-    gameName: 'Mahjong Ways 1',
-    provider: 'PG Soft',
-    theoreticalRtp: 96.92,
-    hasBuyFeature: false,
-    windowTitle: 'PG Soft - Mahjong Ways 1',
-  },
-  'PG-Mahjong': {
-    gameId: 'PG-Mahjong',
-    gameName: 'Mahjong Ways 2',
-    provider: 'PG Soft',
-    theoreticalRtp: 96.95,
-    hasBuyFeature: false,
-    windowTitle: 'PG Soft - Mahjong Ways 2',
-  },
-  'PP-Gates': {
-    gameId: 'PP-Gates',
-    gameName: 'Gates of Olympus',
-    provider: 'Pragmatic Play',
-    theoreticalRtp: 96.5,
-    hasBuyFeature: true,
-    windowTitle: 'Pragmatic Play - Gates of Olympus',
-  },
-  'PP-SweetBonanza': {
-    gameId: 'PP-SweetBonanza',
-    gameName: 'Sweet Bonanza',
-    provider: 'Pragmatic Play',
-    theoreticalRtp: 96.51,
-    hasBuyFeature: true,
-    windowTitle: 'Pragmatic Play - Sweet Bonanza',
-  },
-  'PP-StarlightPrincess': {
-    gameId: 'PP-StarlightPrincess',
-    gameName: 'Starlight Princess',
-    provider: 'Pragmatic Play',
-    theoreticalRtp: 96.5,
-    hasBuyFeature: true,
-    windowTitle: 'Pragmatic Play - Starlight Princess',
-  },
-  'PP-SugarRush': {
-    gameId: 'PP-SugarRush',
-    gameName: 'Sugar Rush',
-    provider: 'Pragmatic Play',
-    theoreticalRtp: 96.5,
-    hasBuyFeature: true,
-    windowTitle: 'Pragmatic Play - Sugar Rush',
-  },
-  'JILI-SuperAce': {
-    gameId: 'JILI-SuperAce',
-    gameName: 'Super Ace',
-    provider: 'JILI',
-    theoreticalRtp: 97.0,
-    hasBuyFeature: false,
-    windowTitle: 'JILI - Super Ace',
-  },
-  'JILI-BoxingKing': {
-    gameId: 'JILI-BoxingKing',
-    gameName: 'Boxing King',
-    provider: 'JILI',
-    theoreticalRtp: 96.5,
-    hasBuyFeature: false,
-    windowTitle: 'JILI - Boxing King',
-  },
-  'PG-FortuneTiger': {
-    gameId: 'PG-FortuneTiger',
-    gameName: 'Fortune Tiger',
-    provider: 'PG Soft',
-    theoreticalRtp: 96.81,
-    hasBuyFeature: false,
-    windowTitle: 'PG Soft - Fortune Tiger',
-  },
-  'PG-FortuneOx': {
-    gameId: 'PG-FortuneOx',
-    gameName: 'Fortune Ox',
-    provider: 'PG Soft',
-    theoreticalRtp: 96.75,
-    hasBuyFeature: false,
-    windowTitle: 'PG Soft - Fortune Ox',
-  },
-  'PG-FortuneRabbit': {
-    gameId: 'PG-FortuneRabbit',
-    gameName: 'Fortune Rabbit',
-    provider: 'PG Soft',
-    theoreticalRtp: 96.75,
-    hasBuyFeature: false,
-    windowTitle: 'PG Soft - Fortune Rabbit',
-  },
-  'PG-WildBandito': {
-    gameId: 'PG-WildBandito',
-    gameName: 'Wild Bandito',
-    provider: 'PG Soft',
-    theoreticalRtp: 96.73,
-    hasBuyFeature: false,
-    windowTitle: 'PG Soft - Wild Bandito',
-  },
-  'PG-TreasuresOfAztec': {
-    gameId: 'PG-TreasuresOfAztec',
-    gameName: 'Treasures of Aztec',
-    provider: 'PG Soft',
-    theoreticalRtp: 96.71,
-    hasBuyFeature: false,
-    windowTitle: 'PG Soft - Treasures of Aztec',
-  },
-  'classic-fortune-5x3': {
-    gameId: 'classic-fortune-5x3',
-    gameName: 'Classic Fortune 5x3',
-    provider: 'SlotIntel-Demo',
-    theoreticalRtp: 96.5,
-    hasBuyFeature: true,
-    windowTitle: 'Classic Fortune 5x3',
+  'baccarat-super6': {
+    tableId: 'baccarat-super6',
+    tableName: 'Baccarat Super 6 (Không hoa hồng)',
+    provider: 'Live Casino',
+    isCommissionFree: true,
+    windowTitle: 'Super 6 Baccarat',
   },
 };
 
 const ROI_PRESETS = {
   default: null,
   desktop16x9: {
-    reelGrid: { x: 0.22, y: 0.14, width: 0.56, height: 0.66 },
-    betAmount: { x: 0.18, y: 0.86, width: 0.16, height: 0.10 },
-    winAmount: { x: 0.42, y: 0.86, width: 0.16, height: 0.10 },
-    balance: { x: 0.68, y: 0.86, width: 0.18, height: 0.10 },
+    beadPlate: { x: 0.02, y: 0.72, width: 0.34, height: 0.20 },
+    bigRoad: { x: 0.37, y: 0.72, width: 0.61, height: 0.20 },
+    balance: { x: 0.80, y: 0.92, width: 0.18, height: 0.07 },
   },
   mobilePortrait: {
-    reelGrid: { x: 0.28, y: 0.18, width: 0.44, height: 0.56 },
-    betAmount: { x: 0.30, y: 0.82, width: 0.13, height: 0.09 },
-    winAmount: { x: 0.44, y: 0.82, width: 0.13, height: 0.09 },
-    balance: { x: 0.58, y: 0.82, width: 0.14, height: 0.09 },
+    beadPlate: { x: 0.02, y: 0.68, width: 0.38, height: 0.20 },
+    bigRoad: { x: 0.41, y: 0.68, width: 0.57, height: 0.20 },
+    balance: { x: 0.72, y: 0.90, width: 0.26, height: 0.08 },
   },
 };
 
@@ -203,7 +93,7 @@ function logEvent(message, tone = 'info') {
   const container = $('eventLog');
   if (!container) return;
   const item = document.createElement('div');
-  item.className = `log-item ${tone === 'alert' ? 'log-alert' : tone === 'spin' ? 'log-spin' : tone === 'stop' ? 'log-stop' : ''}`;
+  item.className = `log-item ${tone === 'alert' ? 'log-alert' : tone === 'hand' ? 'log-spin' : tone === 'stop' ? 'log-stop' : ''}`;
   item.textContent = `[${new Date().toLocaleTimeString('vi-VN', { hour12: false })}] ${message}`;
   container.prepend(item);
   while (container.children.length > 80) {
@@ -223,40 +113,27 @@ async function apiJson(url, options = {}) {
   return data;
 }
 
-// --- Quick 3-Card Hero Rendering ---
+// --- 1. Quick 3-Card Decision Hero ---
 
 function mapQuickActionClass(action) {
-  switch (action) {
-    case 'NÂNG TIỀN':
-      return 'q-increase';
-    case 'GIẢM TIỀN':
-      return 'q-reduce';
-    case 'DỪNG CHƠI':
-      return 'q-stop';
-    case 'GIỮ NGUYÊN':
-    default:
-      return 'q-hold';
-  }
-}
-
-function mapBuyBadgeClass(verdict) {
-  if (!verdict) return 'q-badge-warn';
-  if (verdict.includes('KHÔNG NÊN MUA')) return 'q-badge-danger';
-  if (verdict.includes('KHÔNG CÓ MUA')) return 'q-badge-muted';
-  if (verdict.includes('CÓ THỂ CÂN NHẮC')) return 'q-badge-ok';
-  return 'q-badge-warn';
+  if (!action) return 'q-hold';
+  if (action.includes('NHÀ CÁI')) return 'q-reduce'; // Red-amber emphasis or Banker accent
+  if (action.includes('NHÀ CON')) return 'q-increase';
+  if (action.includes('DỪNG PHIÊN')) return 'q-stop';
+  return 'q-hold';
 }
 
 function renderQuickDecisionHero(session, analysis) {
   const rec = analysis?.recommendation || {};
   const sd = analysis?.simpleDecision || rec.simpleDecision || {};
+  const ev = analysis?.evComparison || {};
 
-  const action = sd.betAction || 'GIỮ NGUYÊN';
+  const action = sd.betAction || rec.status || 'TẠM DỪNG / QUAN SÁT';
   const actionCard = $('quickActionCard');
   actionCard.className = `quick-card ${mapQuickActionClass(action)}`;
   $('quickBetAction').textContent = action;
   $('quickPlainReason').textContent =
-    sd.plainReason || rec.reason || 'Chờ dữ liệu vòng quay để tính mức cược an toàn theo vốn.';
+    sd.plainReason || rec.reason || 'Chờ dữ liệu bàn Baccarat để tính EV và mức cược an toàn.';
 
   const suggested = sd.recommendedBetAmount ?? rec.suggestedBet ?? session?.baseBet;
   $('quickBetAmount').textContent = suggested !== undefined && suggested !== null ? fmtMoney(suggested) : '—';
@@ -266,87 +143,346 @@ function renderQuickDecisionHero(session, analysis) {
     ? `${fmtMoney(range.min)} – ${fmtMoney(range.max)}`
     : '—';
 
-  const buyVerdict = sd.buyBonusDecision || 'CHƯA ĐỦ DỮ LIỆU MUA HŨ';
-  const buyBadge = $('quickBuyVerdict');
-  buyBadge.textContent = buyVerdict;
-  buyBadge.className = `q-badge ${mapBuyBadgeClass(buyVerdict)}`;
-
-  const maxBuy = sd.maxSafeBuyPrice;
-  $('quickMaxBuyPrice').textContent =
-    buyVerdict.includes('KHÔNG CÓ MUA')
-      ? 'Không áp dụng'
-      : maxBuy !== undefined && maxBuy !== null
-        ? fmtMoney(maxBuy)
-        : '—';
+  const bestSide = ev.bestEvSide === 'P' ? 'PLAYER LỢI THẾ HƠN' : 'BANKER TỐI ƯU • TRÁNH HÒA';
+  $('quickEvVerdict').textContent = bestSide;
+  $('quickEvVerdict').className = `q-badge ${ev.bestEvSide === 'P' ? 'q-badge-ok' : 'q-badge-warn'}`;
+  $('quickEvSummary').textContent =
+    sd.evSummary ||
+    (ev.bankerEvPct !== undefined
+      ? `B ${ev.bankerEvPct}% | P ${ev.playerEvPct}% | T ${ev.tieEvPct}%`
+      : 'B -1.06% | P -1.24% | T -14.36%');
 
   $('heroSessionTag').textContent = session
-    ? `${session.gameName} • ${fmtNum(session.totalSpins ?? 0)} vòng`
-    : 'Chưa có phiên';
+    ? `${session.tableName || session.tableId} • ${fmtNum(session.totalHands ?? 0)} ván`
+    : 'Chưa có bàn';
   $('heroBankrollTag').textContent = session
     ? `Số dư: ${fmtMoney(session.currentBankroll)}`
     : 'Số dư: —';
 }
 
-// --- Deep Telemetry Rendering ---
+// --- 2. Roadmap Visualization (Bead Plate, Big Road & 3 Derived Roads) ---
 
-function mapStatusClass(status) {
-  switch (status) {
-    case 'GIẢM CƯỢC':
-      return 'status-reduce';
-    case 'CÂN NHẮC TĂNG':
-      return 'status-increase';
-    case 'KHÔNG NÊN MUA BONUS':
-      return 'status-nobuy';
-    case 'DỪNG PHIÊN':
-      return 'status-stop';
-    case 'GIỮ NGUYÊN':
-    default:
-      return 'status-hold';
+function renderRoadmap(analysis) {
+  const roadmap = analysis?.roadmap;
+  const beadEl = $('dashBeadPlate');
+  const bigEl = $('dashBigRoad');
+  if (!roadmap) {
+    beadEl.innerHTML = '';
+    bigEl.innerHTML = '';
+    $('derivedBigEye').innerHTML = '';
+    $('derivedSmall').innerHTML = '';
+    $('derivedCockroach').innerHTML = '';
+    return;
+  }
+
+  // Bead Plate (6 rows x cols)
+  const beadCells = roadmap.beadPlate?.cells || [];
+  const beadCols = Math.max(8, roadmap.beadPlate?.cols || 0);
+  const beadMap = new Map(beadCells.map((c) => [`${c.col},${c.row}`, c]));
+  const beadHtml = [];
+  for (let c = 0; c < beadCols; c++) {
+    for (let r = 0; r < 6; r++) {
+      const cell = beadMap.get(`${c},${r}`);
+      if (!cell) {
+        beadHtml.push('<div class="r-cell"></div>');
+      } else {
+        beadHtml.push(`<div class="r-cell"><div class="r-bead r-${escapeHtml(cell.outcome)}">${escapeHtml(cell.outcome)}</div></div>`);
+      }
+    }
+  }
+  beadEl.innerHTML = beadHtml.join('');
+  $('beadSummaryCount').textContent = `${fmtNum(roadmap.totalHands ?? 0)} ván`;
+
+  // Big Road (6 rows x cols)
+  const bigCells = roadmap.bigRoad?.gridCells || [];
+  const bigCols = Math.max(14, roadmap.bigRoad?.cols || 0);
+  const bigMap = new Map(bigCells.map((c) => [`${c.col},${c.row}`, c]));
+  const bigHtml = [];
+  for (let c = 0; c < bigCols; c++) {
+    for (let r = 0; r < 6; r++) {
+      const cell = bigMap.get(`${c},${r}`);
+      if (!cell) {
+        bigHtml.push('<div class="r-cell"></div>');
+      } else {
+        bigHtml.push(
+          `<div class="r-cell"><div class="r-big-ring r-big-${escapeHtml(cell.side)}"></div>${cell.tieCount > 0 ? '<span class="r-tie-slash"></span>' : ''}</div>`,
+        );
+      }
+    }
+  }
+  bigEl.innerHTML = bigHtml.join('');
+
+  // Derived Roads
+  const renderDots = (elId, seq = []) => {
+    const el = $(elId);
+    if (!seq.length) {
+      el.innerHTML = '<span class="muted-text">—</span>';
+      return;
+    }
+    el.innerHTML = seq
+      .slice(-28)
+      .map((c) => `<span class="d-dot ${c === 'R' ? 'd-red' : 'd-blue'}" title="${c === 'R' ? 'Đỏ' : 'Xanh'}"></span>`)
+      .join('');
+  };
+  renderDots('derivedBigEye', roadmap.derivedRoads?.bigEyeBoy?.sequence);
+  renderDots('derivedSmall', roadmap.derivedRoads?.smallRoad?.sequence);
+  renderDots('derivedCockroach', roadmap.derivedRoads?.cockroachPig?.sequence);
+
+  const pat = roadmap.patterns || {};
+  $('roadmapPatternBadge').textContent = pat.patternLabel || 'Đang theo dõi cầu';
+  const cur = pat.currentStreak;
+  $('bigRoadStreakInfo').textContent = cur?.side
+    ? `Bệt hiện tại: ${cur.side === 'B' ? 'Nhà Cái' : 'Nhà Con'} x${cur.length}`
+    : 'Bệt hiện tại: —';
+  $('roadmapMetricsText').textContent =
+    `Tỉ lệ nhảy (Chop): ${fmtPct((pat.chopRate ?? 0) * 100, 1)} • Cầu 2-2: ${fmtPct((pat.twoByTwoRate ?? 0) * 100, 1)} • Bệt tối đa B/P: ${pat.maxBankerStreak ?? 0}/${pat.maxPlayerStreak ?? 0}`;
+}
+
+// --- 3. Next-Hand Forecast & Hand History ---
+
+function renderNextHandForecast(analysis) {
+  const f = analysis?.nextHandForecast;
+  const ev = analysis?.evComparison;
+  if (!f) return;
+
+  $('forecastBankerProb').textContent = fmtPct(f.bankerProbPct, 2);
+  $('forecastPlayerProb').textContent = fmtPct(f.playerProbPct, 2);
+  $('forecastTieProb').textContent = fmtPct(f.tieProbPct, 2);
+
+  if (ev) {
+    $('forecastBankerEv').textContent = `EV: ${ev.bankerEvPct}%`;
+    $('forecastPlayerEv').textContent = `EV: ${ev.playerEvPct}%`;
+    $('forecastTieEv').textContent = `EV: ${ev.tieEvPct}%`;
+  }
+
+  const brier = f.calibrationBrierScore !== null && f.calibrationBrierScore !== undefined
+    ? Number(f.calibrationBrierScore).toFixed(4)
+    : '—';
+  const mae = f.calibrationError !== null && f.calibrationError !== undefined
+    ? `${(Number(f.calibrationError) * 100).toFixed(1)}%`
+    : '—';
+  $('forecastCalibrationTag').textContent = `Brier: ${brier} • MAE: ${mae}`;
+
+  const eorBadge = $('forecastEorBadge');
+  if (f.cardCountingActive) {
+    eorBadge.textContent = 'Đếm bài EOR: Đang bật (đã thấy lá bài)';
+    eorBadge.className = 'tag tag-ok';
+  } else {
+    eorBadge.textContent = 'Đếm bài EOR: Chưa thấy lá bài';
+    eorBadge.className = 'tag tag-muted';
+  }
+  $('forecastMostLikely').textContent = `Xu hướng toán học: ${f.mostLikelySide === 'P' ? 'Nhà Con (P)' : 'Nhà Cái (B)'}`;
+
+  if (f.uncertaintyNote) {
+    $('forecastUncertaintyNote').textContent = f.uncertaintyNote;
+  }
+
+  renderGeminiAdvisor(analysis);
+}
+
+function renderGeminiAdvisor(analysis) {
+  const g = analysis?.geminiAdvisor;
+  const statusTag = $('geminiStatusTag');
+  const sideTag = $('geminiSideTag');
+  const patternEl = $('geminiPatternRead');
+  const reasonEl = $('geminiReasonText');
+  if (!statusTag) return;
+
+  if (!g) {
+    statusTag.textContent = 'Gemini: chưa có dữ liệu';
+    statusTag.className = 'tag tag-muted';
+    sideTag.textContent = 'Cửa Gemini: —';
+    return;
+  }
+
+  if (g.status === 'disabled') {
+    statusTag.textContent = 'Gemini: tắt (chưa có API key)';
+    statusTag.className = 'tag tag-muted';
+  } else if (g.status === 'pending') {
+    statusTag.textContent = `Gemini: đang hỏi (${g.model || 'model'})`;
+    statusTag.className = 'tag tag-warn';
+  } else if (g.status === 'error') {
+    statusTag.textContent = 'Gemini: lỗi kết nối';
+    statusTag.className = 'tag tag-warn';
+  } else {
+    statusTag.textContent = `Gemini: ${g.model || 'sẵn sàng'} • ${(Number(g.confidence || 0) * 100).toFixed(0)}%`;
+    statusTag.className = 'tag tag-ok';
+  }
+
+  const sideLabel = g.suggestedSide === 'P' ? 'Nhà Con (P)' : g.suggestedSide === 'B' ? 'Nhà Cái (B)' : '—';
+  sideTag.textContent = `Cửa Gemini: ${sideLabel}`;
+  patternEl.textContent = g.patternRead ? `Đọc cầu: ${g.patternRead}` : 'Đọc cầu: chờ thêm ván trên Bead Plate / Big Road.';
+  reasonEl.textContent =
+    g.vietnameseReason ||
+    'Gemini hỗ trợ đọc bảng cầu; quyết định chính vẫn theo EV 8 bộ bài. Không đảm bảo trúng ván tiếp theo.';
+}
+
+function syncGeminiConfig(geminiInfo) {
+  if (!geminiInfo) return;
+  const select = $('geminiModelSelect');
+  const keyInput = $('geminiApiKeyInput');
+  if (select && geminiInfo.model) {
+    const hasOption = Array.from(select.options).some((opt) => opt.value === geminiInfo.model);
+    if (!hasOption) {
+      const opt = document.createElement('option');
+      opt.value = geminiInfo.model;
+      opt.textContent = geminiInfo.model;
+      select.appendChild(opt);
+    }
+    select.value = geminiInfo.model;
+  }
+  if (keyInput) {
+    keyInput.placeholder = geminiInfo.keyPreview
+      ? `Đã cấu hình (${geminiInfo.keyPreview}) — dán key mới để đổi`
+      : geminiInfo.enabled
+        ? 'Đã cấu hình — dán key mới để đổi'
+        : 'Chưa có key — dán API key runtime...';
   }
 }
 
+async function loadGeminiStatus() {
+  try {
+    const res = await apiJson('/api/gemini/status');
+    syncGeminiConfig(res);
+  } catch {
+    // Fallback to health if needed during partial boot
+  }
+}
+
+async function saveGeminiSettings() {
+  const select = $('geminiModelSelect');
+  const keyInput = $('geminiApiKeyInput');
+  const resultEl = $('geminiTestResult');
+  const btn = $('btnSaveGemini');
+  const model = select?.value || undefined;
+  const apiKey = keyInput?.value.trim() || undefined;
+  if (btn) btn.disabled = true;
+  if (resultEl) resultEl.textContent = 'Đang cập nhật cấu hình Gemini...';
+  try {
+    const payload = {};
+    if (model) payload.model = model;
+    if (apiKey) payload.apiKey = apiKey;
+    const res = await apiJson('/api/settings/gemini', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    if (keyInput) keyInput.value = '';
+    syncGeminiConfig(res.gemini);
+    if (resultEl) {
+      const keyState = res.gemini?.keyPreview ? `Key ${res.gemini.keyPreview}` : res.gemini?.enabled ? 'Key sẵn sàng' : 'Chưa có key';
+      resultEl.textContent = `Đã lưu: model ${res.gemini?.model || model} · ${keyState}`;
+    }
+    logEvent(`Đã cập nhật Gemini (${res.gemini?.model || model})`, 'info');
+  } catch (err) {
+    if (resultEl) resultEl.textContent = `Lỗi lưu Gemini: ${err.message}`;
+    logEvent(`Lỗi lưu Gemini: ${err.message}`, 'alert');
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function runGeminiTest() {
+  const select = $('geminiModelSelect');
+  const keyInput = $('geminiApiKeyInput');
+  const resultEl = $('geminiTestResult');
+  const btn = $('btnTestGemini');
+  const model = select?.value || undefined;
+  const apiKey = keyInput?.value.trim() || undefined;
+  if (btn) btn.disabled = true;
+  if (resultEl) resultEl.textContent = `Đang kiểm tra kết nối ${model || 'Gemini'}...`;
+  try {
+    const payload = {};
+    if (model) payload.model = model;
+    if (apiKey) payload.apiKey = apiKey;
+    const res = await apiJson('/api/gemini/test', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    if (res.gemini) syncGeminiConfig(res.gemini);
+    if (res.ok) {
+      const ms = Number.isFinite(res.latencyMs) ? `${Math.round(res.latencyMs)} ms` : 'ok';
+      const usedModel = res.model || res.gemini?.model || model || 'gemini';
+      const note = res.suggestedSide ? ` · Gợi ý thử: ${res.suggestedSide}` : '';
+      if (resultEl) resultEl.textContent = `Kết nối thành công (${usedModel}, ${ms})${note}`;
+    } else {
+      if (resultEl) resultEl.textContent = `Gemini chưa sẵn sàng: ${res.error || res.status || 'Lỗi kết nối'}`;
+    }
+  } catch (err) {
+    if (resultEl) resultEl.textContent = `Lỗi thử Gemini: ${err.message}`;
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+function renderHandHistory(analysis) {
+  const tbody = $('handHistoryBody');
+  const rows = analysis?.handHistory || [];
+  $('handHistoryCount').textContent = `${fmtNum(rows.length)} ván gần nhất`;
+
+  if (!Array.isArray(rows) || rows.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="7" class="empty-cell">Chưa có ván Baccarat nào được ghi nhận.</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = rows
+    .slice(0, 30)
+    .map((h) => {
+      const sideLabel = h.outcome === 'B' ? 'Nhà Cái (B)' : h.outcome === 'P' ? 'Nhà Con (P)' : 'Hòa (T)';
+      const betLabel = h.betSide ? `${h.betSide}` : 'Quan sát';
+      const net = Number(h.netAmount ?? 0);
+      const netClass = net > 0 ? 'net-pos' : net < 0 ? 'net-neg' : '';
+      const scoreText = h.playerScore !== null && h.playerScore !== undefined && h.bankerScore !== null && h.bankerScore !== undefined
+        ? `P ${h.playerScore} - B ${h.bankerScore}`
+        : (h.outcomeLabel || '—');
+      return `
+        <tr>
+          <td class="num">#${fmtNum(h.handIndex)}</td>
+          <td><span class="bpt-pill bpt-${escapeHtml(h.outcome)}">${escapeHtml(sideLabel)}</span></td>
+          <td>${escapeHtml(betLabel)}</td>
+          <td class="num">${h.betAmount > 0 ? fmtMoney(h.betAmount) : '—'}</td>
+          <td class="num">${h.winAmount > 0 ? fmtMoney(h.winAmount) : '—'}</td>
+          <td class="num ${netClass}">${h.betAmount > 0 ? `${net >= 0 ? '+' : ''}${fmtMoney(net)}` : '—'}</td>
+          <td>${escapeHtml(scoreText)}</td>
+        </tr>
+      `;
+    })
+    .join('');
+}
+
+// --- 4. Deep Telemetry ---
+
+function mapStatusClass(status) {
+  if (!status) return 'status-hold';
+  if (status.includes('DỪNG PHIÊN')) return 'status-stop';
+  if (status.includes('NHÀ CON')) return 'status-increase';
+  if (status.includes('NHÀ CÁI')) return 'status-reduce';
+  return 'status-hold';
+}
+
 function renderSessionInfo(session, analysis) {
-  const rtpVol = analysis?.rtpVolatility || {};
-  const summary = analysis?.sessionSummary || analysis?.sessionHistory?.currentSummary || {};
-
-  $('kpiGameName').textContent = session?.gameName || '—';
-  $('kpiGameSub').textContent = session ? `ID: ${session.gameId} • ${session.provider || 'N/A'}` : 'ID: —';
-  $('kpiStartedAt').textContent = session?.startedAt ? fmtTime(session.startedAt) : '—';
-  $('kpiDuration').textContent = session ? `Phiên: ${session.sessionId.slice(0, 12)}` : 'Chờ dữ liệu';
-
-  const totalSpins = session?.totalSpins ?? summary.totalSpins ?? 0;
-  const totalBet = session?.totalBet ?? summary.totalBet ?? 0;
-  const totalWin = session?.totalWin ?? summary.totalWin ?? 0;
+  const counts = analysis?.roadmap?.counts || {};
+  const risk = analysis?.risk || {};
+  const totalHands = session?.totalHands ?? analysis?.roadmap?.totalHands ?? 0;
+  const totalBet = session?.totalBet ?? 0;
+  const totalWin = session?.totalWin ?? 0;
   const initialBal = session?.initialBankroll ?? 0;
   const currentBal = session?.currentBankroll ?? initialBal;
   const netPnl = totalWin - totalBet;
 
-  $('kpiTotalSpins').textContent = fmtNum(totalSpins);
-  $('kpiHitRate').textContent = `Tỷ lệ trúng: ${rtpVol.hitRate !== undefined ? fmtPct(rtpVol.hitRate * 100, 1) : '—'}`;
+  $('kpiTableName').textContent = session?.tableName || '—';
+  $('kpiTableSub').textContent = session ? `ID: ${session.tableId} • ${session.isCommissionFree ? 'Super-6' : '5% Hoa hồng'}` : 'ID: —';
+  $('kpiStartedAt').textContent = session?.startedAt ? fmtTime(session.startedAt) : '—';
+  $('kpiShoeId').textContent = session ? `Hộp bài: ${session.shoeId}` : 'Hộp bài: —';
+  $('kpiTotalHands').textContent = fmtNum(totalHands);
+  $('kpiBptSplit').textContent = `B: ${counts.banker ?? 0} • P: ${counts.player ?? 0} • T: ${counts.tie ?? 0}`;
   $('kpiTotalBet').textContent = fmtNum(totalBet);
-  $('kpiAvgBet').textContent = `Cược TB: ${totalSpins > 0 ? fmtNum(totalBet / totalSpins, 1) : 0}`;
+  $('kpiAvgBet').textContent = `Cược TB: ${totalHands > 0 ? fmtNum(totalBet / totalHands, 1) : 0}`;
   $('kpiTotalWin').textContent = fmtNum(totalWin);
   $('kpiNetPnl').textContent = `Lãi/Lỗ ròng: ${netPnl >= 0 ? '+' : ''}${fmtNum(netPnl)}`;
   $('kpiBalances').textContent = `${fmtNum(initialBal)} / ${fmtNum(currentBal)}`;
-  $('kpiDrawdown').textContent = `Sụt giảm tối đa: ${rtpVol.maxDrawdownDisplayPct !== undefined ? fmtPct(rtpVol.maxDrawdownDisplayPct, 1) : '0.0%'}`;
-
-  const obsRtp = rtpVol.observedRtpPct ?? (totalBet > 0 ? (totalWin / totalBet) * 100 : null);
-  const theoRtp = session?.theoreticalRtpPct ?? rtpVol.theoreticalRtpPct ?? 96.5;
-  $('kpiRtp').textContent = `${obsRtp !== null ? fmtPct(obsRtp, 2) : '—'} vs ${fmtPct(theoRtp, 2)}`;
-
-  const adequacy = rtpVol.sampleAdequacy || analysis?.recommendation?.dataAdequacy || 'Chưa đủ mẫu';
-  const badge = $('kpiRtpBadge');
-  badge.textContent = adequacy;
-  badge.className = `tag ${totalSpins >= 100 ? 'tag-ok' : totalSpins >= 30 ? 'tag-warn' : 'tag-muted'}`;
-
-  const se = rtpVol.standardErrorPct !== undefined ? `±${fmtPct(rtpVol.standardErrorPct, 2)}` : '—';
-  const ror = rtpVol.riskOfRuinPct !== undefined ? ` | Nguy cơ cháy vốn: ${fmtPct(rtpVol.riskOfRuinPct, 1)}` : '';
-  $('kpiRtpNote').textContent = `Sai số chuẩn (SE): ${se}${ror}`;
-
-  const clampedObs = Math.max(0, Math.min(140, obsRtp ?? 0));
-  const clampedTheo = Math.max(0, Math.min(100, (theoRtp / 140) * 100));
-  $('rtpObservedFill').style.width = `${(clampedObs / 140) * 100}%`;
-  $('rtpTheoreticalMarker').style.left = `${clampedTheo}%`;
+  $('kpiDrawdown').textContent = `Sụt giảm tối đa: ${risk.maxDrawdownPct !== undefined ? fmtPct(risk.maxDrawdownPct * 100, 1) : '0.0%'}`;
 
   if (session?.lastSource) {
     $('metaPlatform').textContent = `Nguồn: ${session.lastSource}`;
@@ -355,199 +491,120 @@ function renderSessionInfo(session, analysis) {
 
 function renderDecision(analysis) {
   const rec = analysis?.recommendation || {};
-  const scatter = analysis?.scatterBonus || {};
+  const ind = analysis?.roadmap?.independenceTests || {};
   const hero = $('decisionHero');
 
-  const status = rec.status || 'GIỮ NGUYÊN';
+  const status = rec.status || 'TẠM DỪNG / QUAN SÁT';
   hero.className = `decision-hero ${mapStatusClass(status)}`;
   $('decisionStatus').textContent = status;
   $('decisionCurrentBet').textContent = fmtNum(rec.currentBet ?? 0);
   $('decisionSuggestedBet').textContent = fmtNum(rec.suggestedBet ?? rec.currentBet ?? 0);
-  $('decisionReason').textContent = rec.reason || 'Chưa đủ dữ liệu vòng quay để phân tích thống kê và mức độ rủi ro.';
-  $('decisionBasis').textContent = rec.statisticalBasisSummary || (typeof rec.statisticalBasis === 'string' ? rec.statisticalBasis : 'Chờ tích lũy mẫu quan sát.');
+  $('decisionReason').textContent = rec.reason || 'Chưa đủ dữ liệu ván Baccarat.';
+  $('decisionBasis').textContent = rec.statisticalBasisSummary || 'Chờ tích lũy dữ liệu.';
   $('decisionTimestamp').textContent = rec.timestamp ? fmtTime(rec.timestamp) : '—';
 
   const confPct = Math.round((rec.confidence ?? 0) * 100);
   $('decisionConfidence').textContent = `${confPct}%`;
   $('decisionConfidenceBar').style.width = `${Math.max(0, Math.min(100, confPct))}%`;
-  $('decisionAdequacy').textContent = rec.dataAdequacy || 'Thiếu dữ liệu';
-  $('decisionExpectedRisk').textContent = rec.expectedRiskSummary || (typeof rec.expectedRisk === 'string' ? rec.expectedRisk : 'Chưa xác định');
+  $('decisionAdequacy').textContent = rec.dataAdequacy || 'INSUFFICIENT';
+  $('decisionExpectedRisk').textContent = rec.expectedRiskSummary || 'Chưa xác định';
 
   const factors = Array.isArray(rec.indeterminableFactors) && rec.indeterminableFactors.length > 0
     ? rec.indeterminableFactors
-    : [
-        'Trạng thái RNG (seed/bộ đếm) của máy slot là ẩn và mỗi vòng quay độc lập về mặt xác suất.',
-        'Bảng trọng số cuộn (reel strip weights) thực tế không được công khai đầy đủ.',
-      ];
+    : ['Thứ tự các lá bài chưa lật trong hộp bài 8 bộ là ẩn.'];
   $('indeterminableList').innerHTML = factors.map((f) => `<li>${escapeHtml(f)}</li>`).join('');
 
-  const hyp = scatter.hypothesisTest || {};
-  const testBadge = $('scatterTestBadge');
-  if (hyp.tested) {
-    const hasEvidence = Boolean(hyp.statisticallySignificant);
-    testBadge.textContent = hasEvidence ? 'Có lệch thống kê (cảnh giác)' : 'Không có bằng chứng "sắp nổ"';
-    testBadge.className = `tag ${hasEvidence ? 'tag-warn' : 'tag-ok'}`;
-    $('scatterTestVerdict').textContent = hyp.conclusion || hyp.verdict || 'Không bác bỏ giả thuyết độc lập RNG.';
-    $('scatterTestStats').textContent = `p-value: ${hyp.pValue !== undefined ? Number(hyp.pValue).toFixed(4) : '—'} | Chuỗi vắng hiện tại: ${scatter.spinsSinceLastScatter ?? 0} vòng | TB lịch sử: ${scatter.avgSpinsBetweenScatters ? fmtNum(scatter.avgSpinsBetweenScatters, 1) : '—'}`;
+  const runs = ind.runsTest;
+  const chi = ind.chiSquareGoodnessOfFit;
+  const badge = $('patternTestBadge');
+  if (runs && runs.adequateSample) {
+    const anomaly = runs.pValue < 0.05 || (chi && chi.pValue < 0.05);
+    badge.textContent = anomaly ? 'Biến động mẫu ngắn' : 'Phù hợp ngẫu nhiên 8 bộ';
+    badge.className = `tag ${anomaly ? 'tag-warn' : 'tag-ok'}`;
+    $('patternTestVerdict').textContent = ind.patternConclusion || '';
+    $('patternTestStats').textContent = `Runs p=${Number(runs.pValue).toFixed(3)}${chi ? ` | Chi-Square p=${Number(chi.pValue).toFixed(3)}` : ''}`;
   } else {
-    testBadge.textContent = 'Chưa đủ mẫu kiểm định';
-    testBadge.className = 'tag tag-muted';
-    $('scatterTestVerdict').textContent =
-      hyp.conclusion || 'Chưa đủ vòng quay để kiểm định. Trên hệ RNG chuẩn, chuỗi vắng Scatter không làm tăng xác suất nổ.';
-    $('scatterTestStats').textContent = `Vòng chưa ra Scatter: ${scatter.spinsSinceLastScatter ?? 0}`;
+    badge.textContent = 'Chưa đủ mẫu kiểm định';
+    badge.className = 'tag tag-muted';
+    $('patternTestVerdict').textContent = ind.patternConclusion || 'Cần tối thiểu 20 ván để kiểm định Runs/Chi-Square.';
+    $('patternTestStats').textContent = '';
   }
 }
 
-function renderSymbolTable(analysis) {
-  const tbody = $('symbolTableBody');
-  const rows = analysis?.symbolStats || analysis?.probability?.symbols || [];
-  const totalSpins = analysis?.sessionSummary?.totalSpins ?? state.analysis?.session?.totalSpins ?? 0;
-  $('symbolSampleNote').textContent = `${fmtNum(totalSpins)} vòng quan sát`;
+// --- 5. Charts (Pure SVG) ---
 
-  if (!Array.isArray(rows) || rows.length === 0) {
-    tbody.innerHTML = '<tr><td colspan="5" class="empty-cell">Chưa có dữ liệu biểu tượng.</td></tr>';
-    return;
-  }
-
-  tbody.innerHTML = rows
-    .map((sym) => {
-      const name = sym.label || sym.symbol || sym.name;
-      const isSpecial = ['Scatter', 'Wild', 'Bonus', 'FreeSpin'].includes(name);
-      const freq = sym.empiricalFrequency ?? sym.frequency ?? 0;
-      const ciLow = sym.ci95?.lower ?? sym.ciLower ?? 0;
-      const ciHigh = sym.ci95?.upper ?? sym.ciUpper ?? 0;
-      const drought = sym.spinsSinceLast ?? sym.drought ?? '—';
-      return `
-        <tr>
-          <td><span class="symbol-pill ${isSpecial ? 'sym-special' : ''}">${escapeHtml(name)}</span></td>
-          <td class="num">${fmtNum(sym.count ?? 0)}</td>
-          <td class="num">${fmtPct(freq * 100, 2)}</td>
-          <td class="num">[${fmtPct(ciLow * 100, 2)} – ${fmtPct(ciHigh * 100, 2)}]</td>
-          <td class="num">${drought === '—' ? '—' : fmtNum(drought)}</td>
-        </tr>
-      `;
-    })
-    .join('');
-}
-
-function renderBuyBonus(analysis) {
-  const buy = analysis?.buyFeature || {};
-  $('buyCost').textContent = buy.buyCost ? fmtNum(buy.buyCost) : '—';
-  $('buyAvgPayout').textContent = buy.purchaseCount > 0 ? fmtNum(buy.averagePayout, 1) : '—';
-  $('buyObservedRoi').textContent = buy.purchaseCount > 0 ? fmtPct(buy.observedRoiPct, 1) : '—';
-  $('buyLossRisk').textContent = buy.lossProbability !== undefined && buy.purchaseCount > 0
-    ? fmtPct(buy.lossProbability * 100, 1)
-    : '—';
-  $('buyBankrollRatio').textContent = buy.costToBankrollRatio !== undefined
-    ? fmtPct(buy.costToBankrollRatio * 100, 1)
-    : '—';
-  $('buyAdviceText').textContent = buy.recommendationReason || buy.note || 'Chưa đủ mẫu Buy Bonus để đánh giá ROI thực tế.';
-
-  const tag = $('buyRecommendationTag');
-  const minReq = buy.minRequiredSamples ?? 15;
-  if (buy.hasBuyFeature === false) {
-    tag.textContent = 'Không có Buy Bonus';
-    tag.className = 'tag tag-muted';
-  } else if (buy.shouldAvoidBuy ?? buy.shouldAvoid) {
-    tag.textContent = 'KHÔNG NÊN MUA';
-    tag.className = 'tag tag-danger';
-  } else if ((buy.purchaseCount || 0) < minReq) {
-    tag.textContent = `Thiếu mẫu (${buy.purchaseCount || 0}/${minReq})`;
-    tag.className = 'tag tag-warn';
-  } else {
-    tag.textContent = 'Đủ mẫu theo dõi';
-    tag.className = 'tag tag-ok';
-  }
-}
-
-// --- Charts (Pure SVG) ---
-
-function renderBalanceRtpChart(session, analysis) {
-  const svg = $('svgBalanceRtp');
-  const series = analysis?.charts?.balanceRtpSeries || [];
+function renderBalanceChart(analysis) {
+  const svg = $('svgBalance');
+  const series = analysis?.charts?.balanceSeries || [];
   if (!series.length) {
-    svg.innerHTML = `<text x="360" y="125" text-anchor="middle" fill="#64748b" font-size="13">Chưa có dữ liệu chuỗi vòng quay</text>`;
+    svg.innerHTML = `<text x="360" y="125" text-anchor="middle" fill="#64748b" font-size="13">Chưa có dữ liệu chuỗi ván</text>`;
     return;
   }
 
   const W = 720;
   const H = 240;
-  const pad = { l: 54, r: 50, t: 18, b: 28 };
+  const pad = { l: 56, r: 24, t: 18, b: 28 };
   const innerW = W - pad.l - pad.r;
   const innerH = H - pad.t - pad.b;
 
   const balances = series.map((p) => p.balance);
-  const minBal = Math.min(...balances) * 0.96;
-  const maxBal = Math.max(...balances) * 1.04 || 1;
-  const theoRtp = session?.theoreticalRtpPct ?? 96.5;
-  const maxRtp = Math.max(130, ...series.map((p) => p.observedRtpPct || 0));
-
+  const minBal = Math.min(...balances) * 0.98;
+  const maxBal = Math.max(...balances) * 1.02 || 1;
   const xAt = (i) => pad.l + (series.length === 1 ? innerW / 2 : (i / (series.length - 1)) * innerW);
   const yBal = (v) => pad.t + innerH - ((v - minBal) / Math.max(1, maxBal - minBal)) * innerH;
-  const yRtp = (v) => pad.t + innerH - (Math.max(0, Math.min(maxRtp, v)) / maxRtp) * innerH;
-
-  const balPath = series.map((p, i) => `${i === 0 ? 'M' : 'L'}${xAt(i).toFixed(1)},${yBal(p.balance).toFixed(1)}`).join(' ');
-  const rtpPath = series.map((p, i) => `${i === 0 ? 'M' : 'L'}${xAt(i).toFixed(1)},${yRtp(p.observedRtpPct).toFixed(1)}`).join(' ');
-  const theoY = yRtp(theoRtp).toFixed(1);
+  const path = series.map((p, i) => `${i === 0 ? 'M' : 'L'}${xAt(i).toFixed(1)},${yBal(p.balance).toFixed(1)}`).join(' ');
 
   svg.innerHTML = `
     <line x1="${pad.l}" y1="${pad.t}" x2="${pad.l}" y2="${H - pad.b}" stroke="#334155" />
     <line x1="${pad.l}" y1="${H - pad.b}" x2="${W - pad.r}" y2="${H - pad.b}" stroke="#334155" />
-    <line x1="${pad.l}" y1="${theoY}" x2="${W - pad.r}" y2="${theoY}" stroke="#fde047" stroke-dasharray="5 4" stroke-opacity="0.7" />
-    <text x="${W - pad.r + 4}" y="${Number(theoY) + 4}" fill="#fde047" font-size="10">${theoRtp.toFixed(1)}%</text>
     <text x="6" y="${pad.t + 8}" fill="#22d3ee" font-size="10">${fmtNum(maxBal)}</text>
     <text x="6" y="${H - pad.b}" fill="#22d3ee" font-size="10">${fmtNum(minBal)}</text>
-    <path d="${balPath}" fill="none" stroke="#22d3ee" stroke-width="2.2" />
-    <path d="${rtpPath}" fill="none" stroke="#f59e0b" stroke-width="1.8" stroke-opacity="0.9" />
-    <text x="${W / 2}" y="${H - 7}" text-anchor="middle" fill="#64748b" font-size="10">Vòng quay 1 → ${series.length}</text>
+    <path d="${path}" fill="none" stroke="#22d3ee" stroke-width="2.2" />
+    <text x="${W / 2}" y="${H - 7}" text-anchor="middle" fill="#64748b" font-size="10">Ván 1 → ${series.length}</text>
   `;
 }
 
-function renderScatterDistChart(analysis) {
-  const svg = $('svgScatterDist');
-  const gaps = analysis?.scatterBonus?.gapDistribution || [];
-  if (!gaps.length) {
-    svg.innerHTML = `<text x="360" y="125" text-anchor="middle" fill="#64748b" font-size="13">Cần ít nhất 2 lần xuất hiện Scatter để vẽ phân phối khoảng cách</text>`;
+function renderBptChart(analysis) {
+  const svg = $('svgBptDist');
+  const counts = analysis?.roadmap?.counts;
+  const total = analysis?.roadmap?.totalHands ?? 0;
+  if (!total) {
+    svg.innerHTML = `<text x="360" y="125" text-anchor="middle" fill="#64748b" font-size="13">Chưa có ván Baccarat nào</text>`;
     return;
   }
 
-  const bins = [
-    { label: '1-5', min: 1, max: 5, count: 0 },
-    { label: '6-10', min: 6, max: 10, count: 0 },
-    { label: '11-20', min: 11, max: 20, count: 0 },
-    { label: '21-35', min: 21, max: 35, count: 0 },
-    { label: '36+', min: 36, max: Infinity, count: 0 },
+  const bars = [
+    { label: 'Banker (B)', obs: ((counts?.banker ?? 0) / total) * 100, theo: 45.86, color: '#ef4444' },
+    { label: 'Player (P)', obs: ((counts?.player ?? 0) / total) * 100, theo: 44.62, color: '#3b82f6' },
+    { label: 'Tie (T)', obs: ((counts?.tie ?? 0) / total) * 100, theo: 9.52, color: '#22c55e' },
   ];
-  for (const g of gaps) {
-    const b = bins.find((item) => g >= item.min && g <= item.max);
-    if (b) b.count += 1;
-  }
 
   const W = 720;
   const H = 240;
-  const pad = { l: 44, r: 24, t: 22, b: 32 };
+  const pad = { l: 44, r: 24, t: 22, b: 34 };
   const innerW = W - pad.l - pad.r;
   const innerH = H - pad.t - pad.b;
-  const maxC = Math.max(1, ...bins.map((b) => b.count));
-  const barW = innerW / bins.length;
+  const maxPct = 70;
+  const groupW = innerW / 3;
 
-  const barsSvg = bins
+  const content = bars
     .map((b, i) => {
-      const h = (b.count / maxC) * innerH;
-      const x = pad.l + i * barW + barW * 0.18;
-      const w = barW * 0.64;
-      const y = pad.t + innerH - h;
+      const gx = pad.l + i * groupW + groupW * 0.2;
+      const bw = groupW * 0.26;
+      const obsH = (Math.min(maxPct, b.obs) / maxPct) * innerH;
+      const theoH = (b.theo / maxPct) * innerH;
       return `
-        <rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="4" fill="#10b981" fill-opacity="0.75" />
-        <text x="${(x + w / 2).toFixed(1)}" y="${(y - 5).toFixed(1)}" text-anchor="middle" fill="#cbd5e1" font-size="11">${b.count}</text>
-        <text x="${(x + w / 2).toFixed(1)}" y="${H - 10}" text-anchor="middle" fill="#94a3b8" font-size="11">${b.label} vòng</text>
+        <rect x="${gx.toFixed(1)}" y="${(pad.t + innerH - obsH).toFixed(1)}" width="${bw.toFixed(1)}" height="${obsH.toFixed(1)}" rx="4" fill="${b.color}" fill-opacity="0.85" />
+        <rect x="${(gx + bw + 6).toFixed(1)}" y="${(pad.t + innerH - theoH).toFixed(1)}" width="${bw.toFixed(1)}" height="${theoH.toFixed(1)}" rx="4" fill="#94a3b8" fill-opacity="0.45" />
+        <text x="${(gx + bw / 2).toFixed(1)}" y="${(pad.t + innerH - obsH - 5).toFixed(1)}" text-anchor="middle" fill="#f1f5f9" font-size="11">${b.obs.toFixed(1)}%</text>
+        <text x="${(gx + bw + 3).toFixed(1)}" y="${H - 10}" text-anchor="middle" fill="#94a3b8" font-size="11">${b.label}</text>
       `;
     })
     .join('');
 
   svg.innerHTML = `
     <line x1="${pad.l}" y1="${H - pad.b}" x2="${W - pad.r}" y2="${H - pad.b}" stroke="#334155" />
-    ${barsSvg}
+    ${content}
   `;
 }
 
@@ -557,9 +614,9 @@ function renderCalibrationChart(analysis) {
   const cal = analysis?.calibration || {};
   const bt = state.backtest?.report || state.backtest;
 
-  const history = Array.isArray(cal.recentEvaluations) ? cal.recentEvaluations : state.calibrationHistory;
+  const history = Array.isArray(cal.recentEvaluations) ? cal.recentEvaluations : [];
   if (!history.length) {
-    svg.innerHTML = `<text x="360" y="125" text-anchor="middle" fill="#64748b" font-size="13">Chưa có lịch sử đối chiếu dự đoán trước kết quả</text>`;
+    svg.innerHTML = `<text x="360" y="125" text-anchor="middle" fill="#64748b" font-size="13">Chưa có lịch sử đối chiếu dự đoán trước ván</text>`;
   } else {
     const W = 720;
     const H = 240;
@@ -571,20 +628,20 @@ function renderCalibrationChart(analysis) {
 
     const bars = slice
       .map((item, i) => {
-        const pred = Math.max(0, Math.min(1, item.predictedWinProb ?? item.predictedProb ?? 0.3));
-        const actual = item.actualHit ? 1 : 0;
+        const pred = Math.max(0, Math.min(1, item.predictedBankerProb ?? 0.4586));
+        const actualB = item.actualOutcome === 'B' ? 1 : 0;
         const x = pad.l + i * barW;
         const ph = pred * innerH;
         return `
           <rect x="${(x + 2).toFixed(1)}" y="${(pad.t + innerH - ph).toFixed(1)}" width="${Math.max(4, barW - 4).toFixed(1)}" height="${ph.toFixed(1)}" fill="#6366f1" fill-opacity="0.7" />
-          <circle cx="${(x + barW / 2).toFixed(1)}" cy="${(pad.t + innerH - actual * innerH * 0.92).toFixed(1)}" r="3.5" fill="${actual ? '#10b981' : '#f43f5e'}" />
+          <circle cx="${(x + barW / 2).toFixed(1)}" cy="${(pad.t + innerH - actualB * innerH * 0.9).toFixed(1)}" r="3.5" fill="${actualB ? '#ef4444' : '#3b82f6'}" />
         `;
       })
       .join('');
 
     svg.innerHTML = `
       <line x1="${pad.l}" y1="${H - pad.b}" x2="${W - pad.r}" y2="${H - pad.b}" stroke="#334155" />
-      <text x="${pad.l}" y="14" fill="#94a3b8" font-size="10.5">Cột tím: Xác suất dự đoán trước vòng quay • Chấm xanh/đỏ: Thực tế trúng/trượt</text>
+      <text x="${pad.l}" y="14" fill="#94a3b8" font-size="10.5">Cột tím: P(Banker) dự đoán trước ván • Chấm đỏ=B / xanh=P-T</text>
       ${bars}
     `;
   }
@@ -592,138 +649,35 @@ function renderCalibrationChart(analysis) {
   const brier = cal.brierScore !== null && cal.brierScore !== undefined ? Number(cal.brierScore).toFixed(4) : '—';
   const mae = cal.calibrationError !== null && cal.calibrationError !== undefined ? Number(cal.calibrationError).toFixed(4) : '—';
   const agg = bt?.aggregate;
-  const btAvailable = Boolean(bt && (agg || bt.perGame || bt.summary || bt.games));
+  const btAvailable = Boolean(bt && (agg || bt.perShoe || bt.strategies));
 
   strip.innerHTML = `
-    <div class="bt-pill"><span>Brier Score (Phiên)</span><strong>${brier}</strong></div>
-    <div class="bt-pill"><span>Sai số hiệu chuẩn (Phiên)</span><strong>${mae}</strong></div>
-    <div class="bt-pill"><span>Số mẫu đối chiếu</span><strong>${fmtNum(cal.evaluatedCount ?? history.length)}</strong></div>
-    <div class="bt-pill"><span>Backtest Out-of-Sample</span><strong>${
-      agg
-        ? `${fmtNum(agg.totalEvaluationSpins)} vòng • MAE ${(agg.calibrationMae * 100).toFixed(2)}%`
+    <div class="bt-pill"><span>Brier Score (Bàn)</span><strong>${brier}</strong></div>
+    <div class="bt-pill"><span>Sai số hiệu chuẩn (MAE)</span><strong>${mae}</strong></div>
+    <div class="bt-pill"><span>Số ván đối chiếu</span><strong>${fmtNum(cal.evaluatedCount ?? history.length)}</strong></div>
+    <div class="bt-pill"><span>Backtest 8 bộ bài</span><strong>${
+      agg?.totalEvaluationHands
+        ? `${fmtNum(agg.totalEvaluationHands)} ván • MAE ${(agg.calibrationMae * 100).toFixed(2)}%`
         : btAvailable
           ? 'Đã sẵn sàng'
           : 'Chưa chạy'
     }</strong></div>
     ${
-      agg
-        ? `<div class="bt-pill"><span>Bác bỏ "Sắp nổ"</span><strong>${(agg.scatterFallacyRejectionRate * 100).toFixed(1)}%</strong></div>
-           <div class="bt-pill"><span>Hit Brier (Backtest)</span><strong>${Number(agg.hitBrierScore).toFixed(4)}</strong></div>`
+      agg?.brierMultiClass !== undefined
+        ? `<div class="bt-pill"><span>Multi-Class Brier (Backtest)</span><strong>${Number(agg.brierMultiClass).toFixed(4)}</strong></div>`
         : ''
     }
   `;
 }
 
 function renderActiveChart() {
-  const session = state.analysis?.session;
   if (state.activeChart === 'balance') {
-    renderBalanceRtpChart(session, state.analysis);
-  } else if (state.activeChart === 'scatter') {
-    renderScatterDistChart(state.analysis);
+    renderBalanceChart(state.analysis);
+  } else if (state.activeChart === 'bpt') {
+    renderBptChart(state.analysis);
   } else {
     renderCalibrationChart(state.analysis);
   }
-}
-
-function renderNextSpinForecast(analysis) {
-  const f = analysis?.nextSpinForecast;
-  if (!f) {
-    $('forecastWinProb').textContent = '—';
-    $('forecastWinBand').textContent = 'Khoảng bất định: —';
-    $('forecastScatterProb').textContent = '—';
-    $('forecastExpectedMult').textContent = 'Hệ số thưởng TB: —';
-    $('forecastCalibrationTag').textContent = 'Brier: —';
-    return;
-  }
-
-  $('forecastWinProb').textContent = fmtPct(f.estimatedWinProbPct, 1);
-  const wLow = f.winCredibleInterval95Pct?.lower;
-  const wHigh = f.winCredibleInterval95Pct?.upper;
-  $('forecastWinBand').textContent =
-    wLow !== undefined && wHigh !== undefined
-      ? `Khoảng bất định 95%: ${fmtPct(wLow, 1)} – ${fmtPct(wHigh, 1)}`
-      : 'Khoảng bất định: —';
-
-  $('forecastScatterProb').textContent = fmtPct(f.estimatedScatterProbPct, 1);
-  $('forecastExpectedMult').textContent =
-    f.expectedPayoutMultiplier !== undefined
-      ? `Hệ số thưởng kỳ vọng: ${Number(f.expectedPayoutMultiplier).toFixed(2)}x`
-      : 'Hệ số thưởng TB: —';
-
-  const brier = f.calibrationBrierScore !== null && f.calibrationBrierScore !== undefined
-    ? Number(f.calibrationBrierScore).toFixed(4)
-    : '—';
-  const err = f.calibrationError !== null && f.calibrationError !== undefined
-    ? `${(Number(f.calibrationError) * 100).toFixed(1)}%`
-    : '—';
-  $('forecastCalibrationTag').textContent = `Brier: ${brier} • MAE: ${err}`;
-
-  if (f.uncertaintyNote) {
-    $('forecastUncertaintyNote').textContent = f.uncertaintyNote;
-  }
-}
-
-function renderSymbolWinRates(analysis) {
-  const tbody = $('symbolWinRatesBody');
-  const rows = analysis?.perSymbolStats || [];
-  $('symbolWinRatesCount').textContent = `${fmtNum(rows.length)} hình ảnh`;
-
-  if (!Array.isArray(rows) || rows.length === 0) {
-    tbody.innerHTML = '<tr><td colspan="6" class="empty-cell">Chưa có dữ liệu hình ảnh từng vòng quay.</td></tr>';
-    return;
-  }
-
-  tbody.innerHTML = rows
-    .map((item) => {
-      const isSpecial = ['Scatter', 'Wild', 'Bonus', 'FreeSpin'].includes(item.symbol);
-      const net = Number(item.avgNetWhenPresent ?? 0);
-      const netClass = net > 0 ? 'net-pos' : net < 0 ? 'net-neg' : '';
-      return `
-        <tr>
-          <td><span class="symbol-pill ${isSpecial ? 'sym-special' : ''}">${escapeHtml(item.symbol)}</span></td>
-          <td class="num">${fmtNum(item.appearances ?? 0)}</td>
-          <td class="num">${fmtPct(item.appearanceRatePct ?? 0, 1)}</td>
-          <td class="num">${fmtPct(item.winRateWhenPresentPct ?? 0, 1)}</td>
-          <td class="num">${fmtMoney(item.avgWinWhenPresent ?? 0)}</td>
-          <td class="num ${netClass}">${net >= 0 ? '+' : ''}${fmtMoney(net)}</td>
-        </tr>
-      `;
-    })
-    .join('');
-}
-
-function renderSpinHistory(analysis) {
-  const tbody = $('spinHistoryBody');
-  const rows = analysis?.spinHistory || [];
-  $('spinHistoryCount').textContent = `${fmtNum(rows.length)} vòng gần nhất`;
-
-  if (!Array.isArray(rows) || rows.length === 0) {
-    tbody.innerHTML = '<tr><td colspan="6" class="empty-cell">Chưa có vòng quay nào được ghi nhận.</td></tr>';
-    return;
-  }
-
-  tbody.innerHTML = rows
-    .slice(0, 30)
-    .map((s) => {
-      const outcomeCls =
-        s.outcomeLabel === 'ĂN' ? 'outcome-win' : s.outcomeLabel === 'HÒA' ? 'outcome-even' : 'outcome-loss';
-      const net = Number(s.netAmount ?? 0);
-      const netClass = net > 0 ? 'net-pos' : net < 0 ? 'net-neg' : '';
-      const syms = Array.isArray(s.symbolsPresent) && s.symbolsPresent.length > 0
-        ? s.symbolsPresent.slice(0, 5).join(', ')
-        : (s.scatterCount > 0 ? `Scatter x${s.scatterCount}` : '—');
-      return `
-        <tr>
-          <td class="num">#${fmtNum(s.spinIndex)}</td>
-          <td class="num">${fmtMoney(s.betAmount)}</td>
-          <td><span class="outcome-pill ${outcomeCls}">${escapeHtml(s.outcomeLabel || 'KHÔNG ĂN')}</span></td>
-          <td class="num">${fmtMoney(s.winAmount)}</td>
-          <td class="num ${netClass}">${net >= 0 ? '+' : ''}${fmtMoney(net)}</td>
-          <td>${escapeHtml(syms)}</td>
-        </tr>
-      `;
-    })
-    .join('');
 }
 
 function renderAll(payload) {
@@ -731,28 +685,26 @@ function renderAll(payload) {
   state.analysis = payload;
   const session = payload.session || state.sessions.find((s) => s.sessionId === state.activeSessionId);
   renderQuickDecisionHero(session, payload);
-  renderNextSpinForecast(payload);
-  renderSymbolWinRates(payload);
-  renderSpinHistory(payload);
+  renderRoadmap(payload);
+  renderNextHandForecast(payload);
+  renderHandHistory(payload);
   renderSessionInfo(session, payload);
   renderDecision(payload);
-  renderSymbolTable(payload);
-  renderBuyBonus(payload);
   renderActiveChart();
 }
 
-function renderGamesFooter(games) {
-  const container = $('gamesCards');
-  if (!Array.isArray(games) || games.length === 0) {
-    container.innerHTML = '<span class="muted-text">Chưa có dữ liệu game nào được ghi nhận.</span>';
+function renderTablesFooter(tables) {
+  const container = $('tablesCards');
+  if (!Array.isArray(tables) || tables.length === 0) {
+    container.innerHTML = '<span class="muted-text">Chưa có dữ liệu bàn Baccarat nào được ghi nhận.</span>';
     return;
   }
-  container.innerHTML = games
-    .map((g) => `
+  container.innerHTML = tables
+    .map((t) => `
       <div class="game-card">
-        <strong>${escapeHtml(g.gameName || g.gameId)}</strong>
-        <span class="muted-text">ID: ${escapeHtml(g.gameId)} • Phiên: ${fmtNum(g.sessionCount ?? 0)}</span>
-        <span class="mono">Vòng quay: ${fmtNum(g.totalSpins ?? 0)} | RTP: ${g.observedRtpPct !== undefined ? fmtPct(g.observedRtpPct, 2) : '—'}</span>
+        <strong>${escapeHtml(t.tableName || t.tableId)}</strong>
+        <span class="muted-text">ID: ${escapeHtml(t.tableId)} • Phiên: ${fmtNum(t.sessionCount ?? 0)}</span>
+        <span class="mono">Số ván: ${fmtNum(t.totalHands ?? 0)} | B ${t.bankerPct ?? 0}% • P ${t.playerPct ?? 0}% • T ${t.tiePct ?? 0}%</span>
       </div>
     `)
     .join('');
@@ -769,7 +721,7 @@ async function refreshSessionsDropdown(selectId = null) {
     return;
   }
   select.innerHTML = state.sessions
-    .map((s) => `<option value="${escapeHtml(s.sessionId)}">${escapeHtml(s.gameName)} (${s.totalSpins} vòng)</option>`)
+    .map((s) => `<option value="${escapeHtml(s.sessionId)}">${escapeHtml(s.tableName || s.tableId)} (${s.totalHands} ván)</option>`)
     .join('');
   if (selectId) {
     state.activeSessionId = selectId;
@@ -788,12 +740,12 @@ async function loadSessionAnalysis(sessionId) {
   renderAll(data);
 }
 
-async function loadGames() {
+async function loadTables() {
   try {
-    const data = await apiJson('/api/games');
-    renderGamesFooter(data.games || []);
+    const data = await apiJson('/api/tables');
+    renderTablesFooter(data.tables || []);
   } catch (err) {
-    logEvent(`Lỗi tải danh sách game: ${err.message}`, 'alert');
+    logEvent(`Lỗi tải danh sách bàn: ${err.message}`, 'alert');
   }
 }
 
@@ -813,11 +765,9 @@ async function loadNetworkInfo() {
     const el = $('lanUrlText');
     if (!el) return;
     const urls = Array.isArray(data.lanUrls) ? data.lanUrls : [];
-    if (urls.length > 0) {
-      el.textContent = urls.join('  •  ');
-    } else {
-      el.textContent = `http://127.0.0.1:${data.port || 3456} (chưa thấy IP Wi-Fi/Hotspot LAN)`;
-    }
+    el.textContent = urls.length > 0
+      ? urls.join('  •  ')
+      : `http://127.0.0.1:${data.port || 3456} (chưa thấy IP Wi-Fi/Hotspot LAN)`;
   } catch {
     // Ignore if unavailable
   }
@@ -844,13 +794,13 @@ function connectSse() {
 
   es.addEventListener('session_started', async (ev) => {
     const data = JSON.parse(ev.data || '{}');
-    logEvent(`Phiên mới: ${data.session?.gameName || data.sessionId}`, 'info');
+    logEvent(`Phiên mới: ${data.session?.tableName || data.sessionId}`, 'info');
     await refreshSessionsDropdown(data.sessionId);
     if (data.analysis) renderAll(data.analysis);
-    loadGames();
+    loadTables();
   });
 
-  es.addEventListener('spin_update', (ev) => {
+  es.addEventListener('hand_update', (ev) => {
     const data = JSON.parse(ev.data || '{}');
     if (data.sessionId === state.activeSessionId || !state.activeSessionId) {
       state.activeSessionId = data.sessionId;
@@ -858,25 +808,35 @@ function connectSse() {
       const obs = data.observation;
       if (obs) {
         logEvent(
-          `Vòng #${obs.spinIndex} [${obs.source || 'api'}]: Cược ${fmtNum(obs.betAmount)} → Thắng ${fmtNum(obs.winAmount)} | Scatter: ${obs.scatterCount ?? 0}`,
-          'spin',
+          `Ván #${obs.handIndex} [${obs.source || 'api'}]: Kết quả ${obs.outcome} • Đặt ${obs.betSide || '—'} ${fmtNum(obs.betAmount)} → Thắng ${fmtNum(obs.winAmount)}`,
+          'hand',
         );
       }
     }
     refreshSessionsDropdown(state.activeSessionId).catch(() => {});
   });
 
-  es.addEventListener('scatter_alert', (ev) => {
+  es.addEventListener('roadmap_update', (ev) => {
     const data = JSON.parse(ev.data || '{}');
-    logEvent(`CẢNH BÁO SCATTER: ${data.message || 'Phát hiện Scatter / chuỗi vắng đáng chú ý'}`, 'alert');
+    if (data.sessionId === state.activeSessionId && state.analysis) {
+      renderRoadmap({ ...state.analysis, roadmap: data.roadmap });
+      if (data.nextHandForecast) {
+        renderNextHandForecast({ ...state.analysis, nextHandForecast: data.nextHandForecast });
+      }
+    }
   });
 
-  es.addEventListener('symbol_stats', (ev) => {
+  es.addEventListener('gemini_update', (ev) => {
     const data = JSON.parse(ev.data || '{}');
-    if (data.sessionId === state.activeSessionId) {
-      if (data.perSymbolStats) renderSymbolWinRates(data);
-      if (data.nextSpinForecast) renderNextSpinForecast(data);
-    }
+    if (!state.analysis || data.sessionId !== state.activeSessionId) return;
+    state.analysis = {
+      ...state.analysis,
+      geminiAdvisor: data.geminiAdvisor,
+      simpleDecision: data.simpleDecision || state.analysis.simpleDecision,
+      recommendation: data.recommendation || state.analysis.recommendation,
+    };
+    renderGeminiAdvisor(state.analysis);
+    renderQuickDecisionHero(state.analysis.session, state.analysis);
   });
 
   es.addEventListener('recommendation', (ev) => {
@@ -900,7 +860,7 @@ function connectSse() {
       $('metaPlatform').textContent = `Nguồn: ${data.platform}`;
     }
     if (data.state) {
-      $('ocrReadSpinState').textContent = data.state;
+      $('ocrReadHandState').textContent = data.state;
     }
   });
 
@@ -960,9 +920,9 @@ async function captureAndSendLiveFrame() {
     if (!pngBlob) return;
     const frameBase64 = await blobToBase64(pngBlob);
 
-    const gameHint = $('liveGameHint').value;
+    const tableHint = $('liveGameHint').value;
     const roiPresetKey = $('liveRoiPreset').value;
-    const catalog = GAME_CATALOG[gameHint];
+    const catalog = TABLE_CATALOG[tableHint];
     const roiOverrides = ROI_PRESETS[roiPresetKey] || undefined;
 
     const payload = {
@@ -972,8 +932,8 @@ async function captureAndSendLiveFrame() {
       width,
       height,
       frameBase64,
-      windowTitle: catalog?.windowTitle || (gameHint !== 'auto' ? gameHint : 'Live Browser Game'),
-      gameHint: gameHint !== 'auto' ? gameHint : undefined,
+      windowTitle: catalog?.windowTitle || (tableHint !== 'auto' ? tableHint : 'Live Baccarat Table'),
+      tableHint: tableHint !== 'auto' ? tableHint : undefined,
       roiOverrides,
       timestamp: new Date().toISOString(),
     };
@@ -992,8 +952,8 @@ async function captureAndSendLiveFrame() {
       renderAll(res.analysis);
     }
 
-    const gameLabel = res.game?.gameName || res.game?.gameId || 'Chưa rõ game';
-    $('liveCaptureInfo').textContent = `Đã đọc #${state.framesSent} khung (${width}x${height}) • Game: ${gameLabel} • Trạng thái: ${res.state}`;
+    const tblLabel = res.table?.tableName || res.table?.tableId || 'Chưa rõ bàn';
+    $('liveCaptureInfo').textContent = `Đã đọc #${state.framesSent} khung (${width}x${height}) • Bàn: ${tblLabel} • Trạng thái: ${res.state}`;
   } catch (err) {
     $('liveCaptureInfo').textContent = `Cảnh báo đọc khung hình: ${err.message}`;
   } finally {
@@ -1003,16 +963,11 @@ async function captureAndSendLiveFrame() {
 
 async function startScreenCapture() {
   if (!navigator.mediaDevices?.getDisplayMedia) {
-    logEvent('Trình duyệt không hỗ trợ getDisplayMedia(). Hãy dùng nhập nhanh 1 vòng hoặc Windows Overlay.', 'alert');
+    logEvent('Trình duyệt không hỗ trợ getDisplayMedia(). Hãy dùng tự động quét cửa sổ Windows.', 'alert');
     return;
   }
 
   try {
-    const hint = $('liveGameHint').value;
-    if (hint !== 'auto' && !state.activeSessionId) {
-      await ensureActiveSession(hint);
-    }
-
     const stream = await navigator.mediaDevices.getDisplayMedia({
       video: { frameRate: { ideal: 5, max: 10 } },
       audio: false,
@@ -1029,7 +984,7 @@ async function startScreenCapture() {
     $('btnStartScreenShare').disabled = true;
     $('btnStopScreenShare').disabled = false;
     const tag = $('captureStatusTag');
-    tag.textContent = 'Đang đọc màn hình mỗi 700ms';
+    tag.textContent = 'Đang đọc tab mỗi 700ms';
     tag.className = 'tag tag-ok';
 
     const [track] = stream.getVideoTracks();
@@ -1040,7 +995,7 @@ async function startScreenCapture() {
     state.captureTimer = setInterval(() => {
       captureAndSendLiveFrame();
     }, 700);
-    logEvent('Đã bật chia sẻ màn hình real-time (700ms/khung).', 'info');
+    logEvent('Đã bật chia sẻ tab bàn Baccarat real-time (700ms/khung).', 'info');
   } catch (err) {
     logEvent(`Không thể chia sẻ màn hình: ${err.message}`, 'alert');
   }
@@ -1065,7 +1020,7 @@ function stopScreenCapture() {
   $('btnStartScreenShare').disabled = false;
   $('btnStopScreenShare').disabled = true;
   const tag = $('captureStatusTag');
-  tag.textContent = 'Đã dừng chia sẻ màn hình';
+  tag.textContent = 'Đã dừng chia sẻ tab';
   tag.className = 'tag tag-muted';
 }
 
@@ -1083,12 +1038,12 @@ function renderWatcherStatus(status) {
   if (!status.enabled) {
     badge.textContent = 'Đã tạm dừng tự động quét';
     badge.className = 'tag tag-muted';
-    subtitle.textContent = 'Tự động quét cửa sổ Web Game đang tạm dừng. Nhấn "Bật tự động quét" để tiếp tục.';
+    subtitle.textContent = 'Tự động quét cửa sổ Bàn Baccarat đang tạm dừng.';
     attachedTag.textContent = 'Chưa khóa cửa sổ';
     attachedTag.className = 'tag tag-muted';
     toggleBtn.textContent = 'Bật tự động quét';
   } else if (status.attachedWindow?.title) {
-    badge.textContent = 'Đã khóa cửa sổ Game';
+    badge.textContent = 'Đã khóa cửa sổ Bàn';
     badge.className = 'tag tag-ok';
     subtitle.textContent = `Đã khóa vào cửa sổ: ${status.attachedWindow.title} • Tự động ghi dữ liệu`;
     attachedTag.textContent = `Đang đọc: ${status.attachedWindow.title.slice(0, 32)}`;
@@ -1097,8 +1052,8 @@ function renderWatcherStatus(status) {
   } else {
     badge.textContent = 'Đang quét cửa sổ...';
     badge.className = 'tag tag-warn';
-    subtitle.textContent = 'Đang tự động quét cửa sổ Web Game... Chỉ cần mở tab/cửa sổ game trên Windows.';
-    attachedTag.textContent = 'Chưa tìm thấy cửa sổ game';
+    subtitle.textContent = 'Đang tự động quét cửa sổ Bàn Baccarat... Mở web bàn chơi để AI tự đọc.';
+    attachedTag.textContent = 'Chưa tìm thấy bàn Baccarat';
     attachedTag.className = 'tag tag-warn';
     toggleBtn.textContent = 'Tạm dừng tự động quét';
   }
@@ -1106,17 +1061,17 @@ function renderWatcherStatus(status) {
   const readout = status.liveReadout || {};
   $('ocrReadBalance').textContent =
     readout.balance !== null && readout.balance !== undefined ? fmtMoney(readout.balance) : '—';
-  $('ocrReadBet').textContent =
-    readout.betAmount !== null && readout.betAmount !== undefined ? fmtMoney(readout.betAmount) : '—';
-  $('ocrReadWin').textContent =
-    readout.winAmount !== null && readout.winAmount !== undefined ? fmtMoney(readout.winAmount) : '—';
-  $('ocrReadSpinState').textContent = readout.spinState || 'IDLE';
+  const betTxt = readout.betAmount !== null && readout.betAmount !== undefined ? fmtNum(readout.betAmount) : '—';
+  const totTxt = readout.totalHands !== null && readout.totalHands !== undefined ? fmtNum(readout.totalHands) : '—';
+  $('ocrReadBetTotal').textContent = `${betTxt} / ${totTxt} ván`;
+  $('ocrReadBpt').textContent = `${readout.bankerCount ?? 0} / ${readout.playerCount ?? 0} / ${readout.tieCount ?? 0}`;
+  $('ocrReadHandState').textContent = readout.handState || 'IDLE';
 
   const winSelect = $('watcherWindowSelect');
   const windows = Array.isArray(status.detectedWindows) ? status.detectedWindows : [];
   const currentVal = winSelect.value;
   winSelect.innerHTML = [
-    '<option value="">Tự động chọn cửa sổ game tốt nhất</option>',
+    '<option value="">Tự động chọn bàn Baccarat tốt nhất</option>',
     ...windows.map(
       (w) =>
         `<option value="${escapeHtml(w.hwnd)}">${escapeHtml(w.title)} (${w.width}x${w.height} • điểm ${w.score ?? 0})</option>`,
@@ -1131,7 +1086,7 @@ function renderWatcherStatus(status) {
   if (status.lastError) {
     $('watcherHeartbeatInfo').textContent = `Cảnh báo quét nền: ${status.lastError}`;
   } else {
-    $('watcherHeartbeatInfo').textContent = `Quét nền: ${status.framesProcessed ?? 0} khung • Tự ghi ${status.spinsIngested ?? 0} vòng quay • Phiên: ${status.sessionId || 'chờ game'}`;
+    $('watcherHeartbeatInfo').textContent = `Quét nền: ${status.framesProcessed ?? 0} khung • Tự ghi ${status.handsIngested ?? 0} ván • Phiên: ${status.sessionId || 'chờ bàn'}`;
   }
 }
 
@@ -1152,7 +1107,7 @@ async function toggleAutoWatch() {
       body: JSON.stringify({
         enabled: nextEnabled,
         hwnd: $('watcherWindowSelect').value || undefined,
-        gameHint: $('liveGameHint').value !== 'auto' ? $('liveGameHint').value : undefined,
+        tableHint: $('liveGameHint').value !== 'auto' ? $('liveGameHint').value : undefined,
       }),
     });
     renderWatcherStatus(data);
@@ -1168,37 +1123,34 @@ async function applyWatcherSelection() {
       body: JSON.stringify({
         enabled: state.watcherStatus?.enabled ?? true,
         hwnd: $('watcherWindowSelect').value || null,
-        gameHint: $('liveGameHint').value !== 'auto' ? $('liveGameHint').value : null,
+        tableHint: $('liveGameHint').value !== 'auto' ? $('liveGameHint').value : null,
       }),
     });
     renderWatcherStatus(data);
   } catch (err) {
-    logEvent(`Lỗi chọn cửa sổ game: ${err.message}`, 'alert');
+    logEvent(`Lỗi chọn cửa sổ bàn: ${err.message}`, 'alert');
   }
 }
 
-// --- Session Creation & Replay ---
+// --- Session Creation & 8-Deck Baccarat Replay ---
 
-async function ensureActiveSession(preferredGameId = null) {
+async function ensureActiveSession(preferredTableId = null) {
   if (state.activeSessionId) return state.activeSessionId;
 
-  const catalogGame = preferredGameId && GAME_CATALOG[preferredGameId];
-  let gameId;
-  let gameName;
-  let provider;
-  let theoreticalRtp;
-  let hasBuyFeature;
+  const catalogTable = preferredTableId && TABLE_CATALOG[preferredTableId];
+  let tableId;
+  let tableName;
+  let isCommissionFree;
 
-  if (catalogGame) {
-    ({ gameId, gameName, provider, theoreticalRtp, hasBuyFeature } = catalogGame);
+  if (catalogTable) {
+    ({ tableId, tableName, isCommissionFree } = catalogTable);
   } else {
-    const preset = $('inputGamePreset')?.value?.split('|') || [];
-    if (preset.length >= 4) {
-      [gameId, gameName, provider, theoreticalRtp, hasBuyFeature] = preset;
-      theoreticalRtp = Number(theoreticalRtp);
-      hasBuyFeature = hasBuyFeature === 'true';
+    const preset = $('inputTablePreset')?.value?.split('|') || [];
+    if (preset.length >= 3) {
+      [tableId, tableName, isCommissionFree] = preset;
+      isCommissionFree = isCommissionFree === 'true';
     } else {
-      ({ gameId, gameName, provider, theoreticalRtp, hasBuyFeature } = GAME_CATALOG['universal-slot']);
+      ({ tableId, tableName, isCommissionFree } = TABLE_CATALOG['universal-baccarat']);
     }
   }
 
@@ -1207,13 +1159,12 @@ async function ensureActiveSession(preferredGameId = null) {
   const res = await apiJson('/api/sessions', {
     method: 'POST',
     body: JSON.stringify({
-      gameId,
-      gameName,
-      provider,
+      tableId,
+      tableName,
+      provider: 'Live Casino',
       bankroll,
       baseBet,
-      theoreticalRtp,
-      hasBuyFeature,
+      isCommissionFree,
     }),
   });
   await refreshSessionsDropdown(res.session.sessionId);
@@ -1221,76 +1172,49 @@ async function ensureActiveSession(preferredGameId = null) {
   return res.session.sessionId;
 }
 
-function generateRealisticSpin(session, spinIndex) {
-  const bet = session.baseBet || 1000;
+function generateRealisticBaccaratHand(session, handIndex) {
   const r = Math.random();
+  const outcome = r < 0.458597 ? 'B' : r < 0.458597 + 0.446247 ? 'P' : 'T';
+  const betSide = session.isCommissionFree ? 'P' : 'B';
+  const bet = session.baseBet || 1000;
+
   let win = 0;
-  let scatterCount = 0;
-  let wildCount = 0;
-  let bonusCount = 0;
-  let freeSpinCount = 0;
-
-  if (r < 0.025) {
-    scatterCount = 3;
-    freeSpinCount = 10;
-    win = bet * (12 + Math.floor(Math.random() * 25));
-  } else if (r < 0.09) {
-    scatterCount = Math.random() < 0.5 ? 1 : 2;
-    win = Math.random() < 0.4 ? Math.round(bet * 1.5) : 0;
-  } else if (r < 0.31) {
-    wildCount = Math.random() < 0.35 ? 1 : 0;
-    win = Math.round(bet * (0.4 + Math.random() * 2.8));
-  }
-  if (r > 0.985) {
-    bonusCount = 1;
-    win = Math.max(win, bet * 18);
-  }
-
-  const grid = Array.from({ length: 3 }, (_, row) =>
-    Array.from({ length: 5 }, (_, col) => {
-      if (row === 1 && col < scatterCount) return 'Scatter';
-      if (row === 0 && col < wildCount) return 'Wild';
-      if (row === 2 && col < bonusCount) return 'Bonus';
-      return `S${1 + Math.floor(Math.random() * 6)}`;
-    }),
-  );
-
-  const symbolsDetected = {};
-  for (const row of grid) {
-    for (const sym of row) {
-      symbolsDetected[sym] = (symbolsDetected[sym] || 0) + 1;
-    }
+  if (outcome === 'T') {
+    win = bet;
+  } else if (outcome === betSide) {
+    win = betSide === 'B' && !session.isCommissionFree ? bet * 1.95 : bet * 2;
   }
 
   const balanceBefore = session.currentBankroll ?? session.initialBankroll ?? 100000;
-  const balanceAfter = Math.max(0, balanceBefore - bet + win);
+  const balanceAfter = Math.max(0, Number((balanceBefore - bet + win).toFixed(2)));
+  const bScore = outcome === 'B' ? 7 + Math.floor(Math.random() * 3) : Math.floor(Math.random() * 7);
+  const pScore = outcome === 'P' ? 7 + Math.floor(Math.random() * 3) : outcome === 'T' ? bScore : Math.floor(Math.random() * Math.max(1, bScore));
 
   return {
     sessionId: session.sessionId,
-    gameId: session.gameId,
-    gameName: session.gameName,
-    provider: session.provider || 'PG Soft',
-    spinIndex,
+    tableId: session.tableId,
+    tableName: session.tableName,
+    shoeId: session.shoeId,
+    handIndex,
     timestamp: Date.now(),
+    outcome,
+    betSide,
     betAmount: bet,
-    winAmount: win,
+    winAmount: Number(win.toFixed(2)),
     balanceBefore,
     balanceAfter,
-    reelGrid: grid,
-    symbolsDetected,
-    scatterCount,
-    wildCount,
-    bonusCount,
-    freeSpinCount,
-    isFreeSpin: false,
-    buyFeatureCost: 0,
-    isBuyFeature: false,
-    recognitionConfidence: 0.96,
+    isCommissionFree: Boolean(session.isCommissionFree),
+    sideEvents: {
+      bankerScore: bScore,
+      playerScore: pScore,
+      natural: bScore >= 8 || pScore >= 8,
+    },
+    recognitionConfidence: 0.98,
     source: 'replay',
   };
 }
 
-async function runReplaySpins(count) {
+async function runReplayHands(count) {
   if (state.replayRunning) return;
   state.replayRunning = true;
   try {
@@ -1299,28 +1223,28 @@ async function runReplaySpins(count) {
       const detail = await apiJson(`/api/sessions/${encodeURIComponent(sessionId)}`);
       const session = detail.session;
       if (session.currentBankroll < session.baseBet) {
-        logEvent('Số dư không đủ cho vòng cược tiếp theo — dừng replay.', 'stop');
+        logEvent('Số dư không đủ cho ván tiếp theo — dừng replay.', 'stop');
         break;
       }
-      const nextIndex = (session.totalSpins || 0) + 1;
+      const nextIndex = (session.totalHands || 0) + 1;
 
       const predRes = await apiJson(`/api/sessions/${encodeURIComponent(sessionId)}/predict`, {
         method: 'POST',
-        body: JSON.stringify({ betAmount: session.baseBet, spinIndex: nextIndex }),
+        body: JSON.stringify({ betAmount: session.baseBet, handIndex: nextIndex }),
       });
 
-      const obs = generateRealisticSpin(session, nextIndex);
+      const obs = generateRealisticBaccaratHand(session, nextIndex);
       obs.predictionId = predRes.prediction?.predictionId;
-      const spinRes = await apiJson(`/api/sessions/${encodeURIComponent(sessionId)}/spins`, {
+      const handRes = await apiJson(`/api/sessions/${encodeURIComponent(sessionId)}/hands`, {
         method: 'POST',
         body: JSON.stringify(obs),
       });
-      renderAll(spinRes.analysis);
+      renderAll(handRes.analysis);
       if (count > 1) {
         await new Promise((r) => setTimeout(r, 40));
       }
     }
-    loadGames();
+    loadTables();
   } catch (err) {
     logEvent(`Lỗi replay: ${err.message}`, 'alert');
   } finally {
@@ -1328,51 +1252,38 @@ async function runReplaySpins(count) {
   }
 }
 
-async function sendSyntheticVisionFrame() {
+async function sendTestOcrSequence() {
   try {
-    const sessionId = await ensureActiveSession();
-    const width = 320;
-    const height = 180;
-    const canvas = document.createElement('canvas');
-    canvas.width = width;
-    canvas.height = height;
-    const ctx = canvas.getContext('2d');
-    ctx.fillStyle = '#0f172a';
-    ctx.fillRect(0, 0, width, height);
-    ctx.fillStyle = '#104e38';
-    ctx.fillRect(16, 4, 288, 14);
-    ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 14px monospace';
-    ctx.fillText('BET 1000  WIN 2500  BAL 101500', 24, 155);
+    const sessionId = await ensureActiveSession('baccarat-c07');
+    const detail = await apiJson(`/api/sessions/${encodeURIComponent(sessionId)}`);
+    const nextTotal = (detail.session.totalHands || 0) + 1;
+    const bal = detail.session.currentBankroll || 100000;
 
-    const imgData = ctx.getImageData(0, 0, width, height).data;
-    const bytes = new Uint8Array(imgData.buffer);
-    let binary = '';
-    for (let i = 0; i < bytes.length; i += 0x8000) {
-      binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-    }
-    const frameBase64 = btoa(binary);
-
-    const res = await apiJson('/api/vision/frame', {
+    await apiJson('/api/vision/frame', {
       method: 'POST',
       body: JSON.stringify({
         sessionId,
         platform: 'windows',
-        format: 'rgba',
-        width,
-        height,
-        windowTitle: 'PG Soft - Mahjong Ways 2',
-        gameHint: 'PG-Mahjong',
-        frameBase64,
+        format: 'ocr',
+        width: 1280,
+        height: 720,
+        windowTitle: 'Baccarat C07',
+        tableHint: 'baccarat-c07',
+        ocrLines: [
+          { text: 'Baccarat C07', x: 40, y: 24, width: 220, height: 32 },
+          { text: `B ${nextTotal}`, x: 40, y: 660, width: 80, height: 28 },
+          { text: 'P 0', x: 140, y: 660, width: 80, height: 28 },
+          { text: 'T 0', x: 240, y: 660, width: 80, height: 28 },
+          { text: `Total ${nextTotal}`, x: 340, y: 660, width: 120, height: 28 },
+          { text: `Số dư ${bal}`, x: 960, y: 660, width: 220, height: 28 },
+          { text: 'Cược 1000', x: 640, y: 660, width: 150, height: 28 },
+        ],
         timestamp: new Date().toISOString(),
       }),
     });
-    logEvent(
-      `Vision frame processed (${res.state}) • Game: ${res.game?.gameId || 'unknown'}`,
-      'info',
-    );
+    logEvent(`Đã gửi frame OCR kiểm thử tới /api/vision/frame (Total ${nextTotal}).`, 'info');
   } catch (err) {
-    logEvent(`Lỗi gửi Vision frame: ${err.message}`, 'alert');
+    logEvent(`Lỗi gửi OCR kiểm thử: ${err.message}`, 'alert');
   }
 }
 
@@ -1388,8 +1299,8 @@ function initEvents() {
       const paneId =
         state.activeChart === 'balance'
           ? 'chartPaneBalance'
-          : state.activeChart === 'scatter'
-            ? 'chartPaneScatter'
+          : state.activeChart === 'bpt'
+            ? 'chartPaneBpt'
             : 'chartPaneCalibration';
       $(paneId).classList.add('active');
       renderActiveChart();
@@ -1411,25 +1322,24 @@ function initEvents() {
 
   $('sessionForm').addEventListener('submit', async (e) => {
     e.preventDefault();
-    const [gameId, gameName, provider, theo, hasBuy] = $('inputGamePreset').value.split('|');
+    const [tableId, tableName, isCommFree] = $('inputTablePreset').value.split('|');
     const bankroll = Number($('inputBankroll').value) || 100000;
     const baseBet = Number($('inputBaseBet').value) || 1000;
     try {
       const res = await apiJson('/api/sessions', {
         method: 'POST',
         body: JSON.stringify({
-          gameId,
-          gameName,
-          provider,
+          tableId,
+          tableName,
+          provider: 'Live Casino',
           bankroll,
           baseBet,
-          theoreticalRtp: Number(theo),
-          hasBuyFeature: hasBuy === 'true',
+          isCommissionFree: isCommFree === 'true',
         }),
       });
       await refreshSessionsDropdown(res.session.sessionId);
       renderAll(res.analysis);
-      loadGames();
+      loadTables();
     } catch (err) {
       logEvent(`Không tạo được phiên: ${err.message}`, 'alert');
     }
@@ -1442,21 +1352,23 @@ function initEvents() {
   $('btnStartScreenShare').addEventListener('click', startScreenCapture);
   $('btnStopScreenShare').addEventListener('click', stopScreenCapture);
 
-  $('btnLoadGames').addEventListener('click', loadGames);
-  $('btnReplay1').addEventListener('click', () => runReplaySpins(1));
-  $('btnReplay10').addEventListener('click', () => runReplaySpins(10));
-  $('btnReplay40').addEventListener('click', () => runReplaySpins(40));
-  $('btnVisionTest').addEventListener('click', sendSyntheticVisionFrame);
+  $('btnLoadTables').addEventListener('click', loadTables);
+  $('btnReplay1').addEventListener('click', () => runReplayHands(1));
+  $('btnReplay10').addEventListener('click', () => runReplayHands(10));
+  $('btnReplay30').addEventListener('click', () => runReplayHands(30));
+  $('btnVisionTest').addEventListener('click', sendTestOcrSequence);
+  $('btnSaveGemini')?.addEventListener('click', saveGeminiSettings);
+  $('btnTestGemini')?.addEventListener('click', runGeminiTest);
 }
 
 async function bootstrap() {
   initEvents();
   connectSse();
-  await Promise.all([refreshSessionsDropdown(), loadGames(), loadBacktest(), refreshWatcherStatus(), loadNetworkInfo()]);
+  await Promise.all([refreshSessionsDropdown(), loadTables(), loadBacktest(), refreshWatcherStatus(), loadNetworkInfo(), loadGeminiStatus()]);
   if (state.activeSessionId) {
     await loadSessionAnalysis(state.activeSessionId);
   }
-  logEvent('Dashboard sẵn sàng quan sát tự động thời gian thực.', 'info');
+  logEvent('Baccarat Intel Dashboard sẵn sàng quan sát thời gian thực.', 'info');
 }
 
 bootstrap().catch((err) => logEvent(`Khởi tạo thất bại: ${err.message}`, 'alert'));

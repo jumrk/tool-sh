@@ -1,0 +1,635 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Baccarat C07 — Bàn Mô Phỏng 8 Bộ Bài (Kiểm Thử AI)</title>
+  <style>
+    :root {
+      --bg: #07110d;
+      --felt: #0d261c;
+      --panel: #0f1722;
+      --border: rgba(148, 163, 184, 0.22);
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --banker: #ef4444;
+      --player: #3b82f6;
+      --tie: #22c55e;
+      --gold: #facc15;
+      --cyan: #22d3ee;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: radial-gradient(circle at top, #123626 0%, var(--bg) 68%);
+      color: var(--text);
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      display: flex;
+      justify-content: center;
+      padding: 14px;
+    }
+    .table-shell {
+      width: 100%;
+      max-width: 980px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
+    }
+    .table-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .table-title {
+      font-size: 20px;
+      font-weight: 800;
+      color: var(--gold);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .shoe-label {
+      font-size: 13px;
+      color: var(--cyan);
+      font-weight: 700;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: rgba(34, 211, 238, 0.12);
+      border: 1px solid rgba(34, 211, 238, 0.3);
+    }
+    .felt-stage {
+      background: radial-gradient(circle at center, #143d2c 0%, var(--felt) 100%);
+      border: 2px solid rgba(250, 204, 21, 0.35);
+      border-radius: 14px;
+      padding: 14px;
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      gap: 12px;
+      align-items: center;
+    }
+    @media (max-width: 680px) {
+      .felt-stage { grid-template-columns: 1fr; }
+    }
+    .hand-zone {
+      background: rgba(7, 17, 13, 0.6);
+      border: 2px solid rgba(255, 255, 255, 0.14);
+      border-radius: 12px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      align-items: center;
+    }
+    .hand-zone.winner-B { border-color: var(--banker); box-shadow: 0 0 18px rgba(239, 68, 68, 0.35); }
+    .hand-zone.winner-P { border-color: var(--player); box-shadow: 0 0 18px rgba(59, 130, 246, 0.35); }
+    .hand-head {
+      width: 100%;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-weight: 800;
+    }
+    .side-P { color: #60a5fa; }
+    .side-B { color: #f87171; }
+    .score-pill {
+      font-size: 18px;
+      padding: 2px 10px;
+      border-radius: 8px;
+      background: rgba(0, 0, 0, 0.5);
+    }
+    .cards-row {
+      display: flex;
+      gap: 8px;
+      min-height: 76px;
+      align-items: center;
+      justify-content: center;
+    }
+    .card {
+      width: 52px;
+      height: 74px;
+      border-radius: 8px;
+      background: #ffffff;
+      color: #0f172a;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      font-size: 16px;
+      box-shadow: 0 4px 10px rgba(0, 0, 0, 0.4);
+      border: 1px solid #cbd5e1;
+    }
+    .card.red { color: #dc2626; }
+    .card.empty {
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px dashed rgba(255, 255, 255, 0.2);
+      color: var(--muted);
+      box-shadow: none;
+    }
+    .vs-badge {
+      text-align: center;
+      font-weight: 900;
+      font-size: 16px;
+      color: var(--gold);
+    }
+
+    /* Roadmaps */
+    .roads-wrap {
+      display: grid;
+      grid-template-columns: 1fr 1.6fr;
+      gap: 12px;
+    }
+    @media (max-width: 760px) {
+      .roads-wrap { grid-template-columns: 1fr; }
+    }
+    .road-card {
+      background: #ffffff;
+      color: #0f172a;
+      border-radius: 10px;
+      padding: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .road-title {
+      font-size: 11px;
+      font-weight: 800;
+      text-transform: uppercase;
+      color: #475569;
+      display: flex;
+      justify-content: space-between;
+    }
+    .road-grid {
+      display: grid;
+      grid-auto-flow: column;
+      grid-template-rows: repeat(6, 22px);
+      grid-auto-columns: 22px;
+      gap: 2px;
+      overflow-x: auto;
+      background: #e2e8f0;
+      padding: 3px;
+      border-radius: 6px;
+    }
+    .bead-cell, .big-cell {
+      width: 22px;
+      height: 22px;
+      background: #ffffff;
+      display: grid;
+      place-items: center;
+      position: relative;
+      font-size: 11px;
+      font-weight: 800;
+    }
+    .bead-dot {
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      color: #fff;
+      display: grid;
+      place-items: center;
+    }
+    .bead-B { background: var(--banker); }
+    .bead-P { background: var(--player); }
+    .bead-T { background: var(--tie); }
+    .big-ring {
+      width: 17px;
+      height: 17px;
+      border-radius: 50%;
+      border: 3px solid transparent;
+    }
+    .big-B { border-color: var(--banker); }
+    .big-P { border-color: var(--player); }
+    .tie-slash {
+      position: absolute;
+      width: 14px;
+      height: 2.5px;
+      background: var(--tie);
+      transform: rotate(-45deg);
+    }
+
+    /* Counters & HUD */
+    .summary-bar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      background: #0a1019;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 14px;
+      font-weight: 800;
+      font-size: 15px;
+    }
+    .bpt-counts {
+      display: flex;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+    .cnt-B { color: #f87171; }
+    .cnt-P { color: #60a5fa; }
+    .cnt-T { color: #4ade80; }
+    .hud-values {
+      display: flex;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .hud-values span strong { color: var(--cyan); }
+
+    /* Controls */
+    .controls-panel {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+    .bet-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+    }
+    button {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 13px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      font-family: inherit;
+      background: #1e293b;
+      color: #f8fafc;
+    }
+    button.active-chip { border-color: var(--gold); color: var(--gold); background: rgba(250, 204, 21, 0.14); }
+    button.active-B { border-color: var(--banker); background: rgba(239, 68, 68, 0.25); color: #fecaca; }
+    button.active-P { border-color: var(--player); background: rgba(59, 130, 246, 0.25); color: #bfdbfe; }
+    button.active-T { border-color: var(--tie); background: rgba(34, 197, 94, 0.25); color: #bbf7d0; }
+    .btn-deal {
+      background: linear-gradient(135deg, #22c55e, #06b6d4);
+      color: #031518;
+      border: none;
+      padding: 10px 20px;
+      font-size: 14px;
+    }
+    .btn-auto5 {
+      background: rgba(99, 102, 241, 0.22);
+      border-color: rgba(99, 102, 241, 0.5);
+      color: #c7d2fe;
+    }
+    button:disabled { opacity: 0.55; cursor: not-allowed; }
+    .footer-note {
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+    a.back-link { color: var(--cyan); text-decoration: none; font-weight: 600; }
+  </style>
+</head>
+<body>
+  <main class="table-shell">
+    <div class="table-header">
+      <div class="table-title">
+        <span>Baccarat C07</span>
+        <span id="shoeGameLabel" class="shoe-label">Trò chơi #27401 / 0</span>
+      </div>
+      <div class="shoe-label" id="cardsRemainingLabel">Hộp bài 8 bộ: 416 lá</div>
+    </div>
+
+    <section class="felt-stage">
+      <div id="playerZone" class="hand-zone">
+        <div class="hand-head">
+          <span class="side-P">NHÀ CON (PLAYER)</span>
+          <span id="playerScore" class="score-pill side-P">—</span>
+        </div>
+        <div id="playerCards" class="cards-row">
+          <div class="card empty">?</div>
+          <div class="card empty">?</div>
+        </div>
+      </div>
+
+      <div id="roundResultBadge" class="vs-badge">SẴN SÀNG</div>
+
+      <div id="bankerZone" class="hand-zone">
+        <div class="hand-head">
+          <span class="side-B">NHÀ CÁI (BANKER)</span>
+          <span id="bankerScore" class="score-pill side-B">—</span>
+        </div>
+        <div id="bankerCards" class="cards-row">
+          <div class="card empty">?</div>
+          <div class="card empty">?</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="roads-wrap">
+      <div class="road-card">
+        <div class="road-title">
+          <span>Bead Plate (Bảng hạt)</span>
+          <span>6 hàng</span>
+        </div>
+        <div id="beadPlateGrid" class="road-grid"></div>
+      </div>
+      <div class="road-card">
+        <div class="road-title">
+          <span>Big Road (Cầu chính)</span>
+          <span>Đỏ = B • Xanh = P • Gạch = T</span>
+        </div>
+        <div id="bigRoadGrid" class="road-grid"></div>
+      </div>
+    </section>
+
+    <section class="summary-bar">
+      <div class="bpt-counts">
+        <span id="countB" class="cnt-B">B 0</span>
+        <span id="countP" class="cnt-P">P 0</span>
+        <span id="countT" class="cnt-T">T 0</span>
+        <span id="countTotal">Total 0</span>
+      </div>
+      <div class="hud-values">
+        <span>Số dư: <strong id="hudBalance">100,000</strong></span>
+        <span>Cược: <strong id="hudBet">100</strong></span>
+        <span>Thắng: <strong id="hudWin">0</strong></span>
+      </div>
+    </section>
+
+    <section class="controls-panel">
+      <div class="bet-group">
+        <button type="button" class="chip-btn" data-chip="10">10</button>
+        <button type="button" class="chip-btn" data-chip="50">50</button>
+        <button type="button" class="chip-btn active-chip" data-chip="100">100</button>
+        <button type="button" class="chip-btn" data-chip="500">500</button>
+        <button type="button" class="side-btn active-B" data-side="B">Đặt Nhà Cái (B)</button>
+        <button type="button" class="side-btn" data-side="P">Đặt Nhà Con (P)</button>
+        <button type="button" class="side-btn" data-side="T">Hòa (T)</button>
+      </div>
+
+      <div class="bet-group">
+        <button id="btnDeal" type="button" class="btn-deal">Chia ván mẫu (Deal)</button>
+        <button id="btnAuto5" type="button" class="btn-auto5">Tự động 5 ván</button>
+        <button id="btnNewShoe" type="button">Hộp bài mới</button>
+      </div>
+    </section>
+
+    <div class="footer-note">
+      <span id="simStatus">Mô phỏng 8 bộ bài chuẩn Punto Banco (không tiền thật) để kiểm thử nhận diện AI.</span>
+      <a href="/" class="back-link">← Quay lại Bảng Điều Khiển Baccarat AI</a>
+    </div>
+  </main>
+
+  <script>
+    const SUITS = [
+      { sym: '♠', red: false },
+      { sym: '♥', red: true },
+      { sym: '♦', red: true },
+      { sym: '♣', red: false },
+    ];
+    const RANKS = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
+
+    const sim = {
+      shoe: [],
+      shoeNumber: 27401,
+      handIndex: 0,
+      balance: 100000,
+      betAmount: 100,
+      betSide: 'B',
+      lastWin: 0,
+      history: [],
+      counts: { B: 0, P: 0, T: 0 },
+      autoRunning: false,
+    };
+
+    const $ = (id) => document.getElementById(id);
+
+    function cardPoints(rankIdx) {
+      // rankIdx 0 = A (1), 1..8 = 2..9, 9..12 = 10/J/Q/K (0)
+      return rankIdx >= 9 ? 0 : rankIdx + 1;
+    }
+
+    function buildShoe() {
+      const deck = [];
+      for (let d = 0; d < 8; d++) {
+        for (let s = 0; s < 4; s++) {
+          for (let r = 0; r < 13; r++) {
+            deck.push({ rank: RANKS[r], pts: cardPoints(r), suit: SUITS[s] });
+          }
+        }
+      }
+      for (let i = deck.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [deck[i], deck[j]] = [deck[j], deck[i]];
+      }
+      return deck;
+    }
+
+    function resetShoe() {
+      sim.shoe = buildShoe();
+      sim.shoeNumber += sim.handIndex > 0 ? 1 : 0;
+      sim.handIndex = 0;
+      sim.history = [];
+      sim.counts = { B: 0, P: 0, T: 0 };
+      renderAll();
+      $('simStatus').textContent = 'Đã trộn hộp bài 8 bộ mới (416 lá).';
+    }
+
+    function drawCard() {
+      if (sim.shoe.length < 14) {
+        sim.shoe = buildShoe();
+        sim.shoeNumber += 1;
+        sim.handIndex = 0;
+        sim.history = [];
+        sim.counts = { B: 0, P: 0, T: 0 };
+      }
+      return sim.shoe.pop();
+    }
+
+    function handTotal(cards) {
+      return cards.reduce((sum, c) => sum + c.pts, 0) % 10;
+    }
+
+    function dealOneHand() {
+      if (sim.balance < sim.betAmount) {
+        $('simStatus').textContent = 'Số dư không đủ — bấm Hộp bài mới hoặc tải lại trang.';
+        return false;
+      }
+
+      sim.balance -= sim.betAmount;
+      sim.handIndex += 1;
+
+      const player = [drawCard(), drawCard()];
+      const banker = [drawCard(), drawCard()];
+      let pTotal = handTotal(player);
+      let bTotal = handTotal(banker);
+
+      // Official Punto Banco 3rd-card drawing rules
+      if (pTotal < 8 && bTotal < 8) {
+        let pThird = null;
+        if (pTotal <= 5) {
+          pThird = drawCard();
+          player.push(pThird);
+          pTotal = handTotal(player);
+        }
+        if (pThird === null) {
+          if (bTotal <= 5) {
+            banker.push(drawCard());
+            bTotal = handTotal(banker);
+          }
+        } else {
+          const p3 = pThird.pts;
+          const drawB =
+            bTotal <= 2 ||
+            (bTotal === 3 && p3 !== 8) ||
+            (bTotal === 4 && p3 >= 2 && p3 <= 7) ||
+            (bTotal === 5 && p3 >= 4 && p3 <= 7) ||
+            (bTotal === 6 && (p3 === 6 || p3 === 7));
+          if (drawB) {
+            banker.push(drawCard());
+            bTotal = handTotal(banker);
+          }
+        }
+      }
+
+      const outcome = bTotal > pTotal ? 'B' : pTotal > bTotal ? 'P' : 'T';
+      sim.counts[outcome] += 1;
+      sim.history.push(outcome);
+
+      let payout = 0;
+      if (outcome === 'T') {
+        payout = sim.betSide === 'T' ? sim.betAmount * 9 : sim.betAmount; // push on B/P
+      } else if (sim.betSide === outcome) {
+        payout = outcome === 'B' ? sim.betAmount * 1.95 : sim.betAmount * 2;
+      }
+      sim.lastWin = Number(payout.toFixed(2));
+      sim.balance = Number((sim.balance + payout).toFixed(2));
+
+      renderCards('playerCards', player);
+      renderCards('bankerCards', banker);
+      $('playerScore').textContent = String(pTotal);
+      $('bankerScore').textContent = String(bTotal);
+      $('playerZone').className = `hand-zone ${outcome === 'P' ? 'winner-P' : ''}`;
+      $('bankerZone').className = `hand-zone ${outcome === 'B' ? 'winner-B' : ''}`;
+      $('roundResultBadge').textContent =
+        outcome === 'B' ? 'NHÀ CÁI THẮNG (B)' : outcome === 'P' ? 'NHÀ CON THẮNG (P)' : 'HÒA (TIE)';
+
+      renderAll();
+      return true;
+    }
+
+    function renderCards(elId, cards) {
+      $(elId).innerHTML = cards
+        .map((c) => `<div class="card ${c.suit.red ? 'red' : ''}"><span>${c.rank}</span><span>${c.suit.sym}</span></div>`)
+        .join('');
+    }
+
+    function renderBeadPlate() {
+      const cols = Math.max(8, Math.ceil(sim.history.length / 6));
+      const cells = [];
+      for (let i = 0; i < cols * 6; i++) {
+        const res = sim.history[i];
+        if (!res) {
+          cells.push('<div class="bead-cell"></div>');
+        } else {
+          cells.push(`<div class="bead-cell"><div class="bead-dot bead-${res}">${res}</div></div>`);
+        }
+      }
+      $('beadPlateGrid').innerHTML = cells.join('');
+    }
+
+    function renderBigRoad() {
+      const columns = [];
+      let curCol = null;
+      for (const res of sim.history) {
+        if (res === 'T') {
+          if (curCol && curCol.items.length > 0) {
+            curCol.items[curCol.items.length - 1].ties += 1;
+          }
+          continue;
+        }
+        if (!curCol || curCol.side !== res) {
+          curCol = { side: res, items: [{ side: res, ties: 0 }] };
+          columns.push(curCol);
+        } else {
+          curCol.items.push({ side: res, ties: 0 });
+        }
+      }
+
+      const displayCols = Math.max(14, columns.length);
+      const cells = [];
+      for (let c = 0; c < displayCols; c++) {
+        const col = columns[c];
+        for (let r = 0; r < 6; r++) {
+          const item = col?.items[r];
+          if (!item) {
+            cells.push('<div class="big-cell"></div>');
+          } else {
+            cells.push(
+              `<div class="big-cell"><div class="big-ring big-${item.side}"></div>${item.ties > 0 ? '<span class="tie-slash"></span>' : ''}</div>`,
+            );
+          }
+        }
+      }
+      $('bigRoadGrid').innerHTML = cells.join('');
+    }
+
+    function renderAll() {
+      $('shoeGameLabel').textContent = `Trò chơi #${sim.shoeNumber} / ${sim.handIndex}`;
+      $('cardsRemainingLabel').textContent = `Hộp bài 8 bộ: ${sim.shoe.length} lá`;
+      $('countB').textContent = `B ${sim.counts.B}`;
+      $('countP').textContent = `P ${sim.counts.P}`;
+      $('countT').textContent = `T ${sim.counts.T}`;
+      $('countTotal').textContent = `Total ${sim.handIndex}`;
+      $('hudBalance').textContent = sim.balance.toLocaleString('en-US');
+      $('hudBet').textContent = sim.betAmount.toLocaleString('en-US');
+      $('hudWin').textContent = sim.lastWin.toLocaleString('en-US');
+      renderBeadPlate();
+      renderBigRoad();
+    }
+
+    document.querySelectorAll('.chip-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.chip-btn').forEach((b) => b.classList.remove('active-chip'));
+        btn.classList.add('active-chip');
+        sim.betAmount = Number(btn.dataset.chip);
+        renderAll();
+      });
+    });
+
+    document.querySelectorAll('.side-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.side-btn').forEach((b) => b.classList.remove('active-B', 'active-P', 'active-T'));
+        const side = btn.dataset.side;
+        btn.classList.add(`active-${side}`);
+        sim.betSide = side;
+      });
+    });
+
+    $('btnDeal').addEventListener('click', () => dealOneHand());
+    $('btnNewShoe').addEventListener('click', () => resetShoe());
+    $('btnAuto5').addEventListener('click', async () => {
+      if (sim.autoRunning) return;
+      sim.autoRunning = true;
+      $('btnAuto5').disabled = true;
+      for (let i = 0; i < 5; i++) {
+        if (!dealOneHand()) break;
+        await new Promise((r) => setTimeout(r, 950));
+      }
+      sim.autoRunning = false;
+      $('btnAuto5').disabled = false;
+    });
+
+    sim.shoe = buildShoe();
+    renderAll();
+  </script>
+</body>
+</html>

@@ -6,9 +6,9 @@ using SlotIntel.Windows.Models;
 namespace SlotIntel.Windows.Overlay;
 
 /// <summary>
-/// Read-only topmost transparent floating HUD overlay.
-/// Surfaces the 3 instant simpleDecision answers (Bet Action, Bet Amount + Safe Range, Buy Bonus Decision)
-/// plus Scatter, RTP, and risk telemetry. Supports toggleable WS_EX_TRANSPARENT click-through.
+/// Read-only topmost transparent floating Baccarat AI HUD overlay.
+/// Surfaces the 3 instant simpleDecision answers (Bet Side/Action, Bet Amount + Safe Range, EV & Tie Warning)
+/// plus Bead Plate/Big Road streak, 8-deck probabilities, and bankroll risk telemetry.
 /// </summary>
 public sealed class FloatingOverlayForm : Form
 {
@@ -37,14 +37,14 @@ public sealed class FloatingOverlayForm : Form
         IntPtr.Size == 8 ? SetWindowLongPtr64(hWnd, nIndex, dwNewLong) : new IntPtr(SetWindowLong32(hWnd, nIndex, dwNewLong.ToInt32()));
 
     private readonly Label _headerLabel;
-    private readonly Label _gameLabel;
+    private readonly Label _tableLabel;
     private readonly Label _statusBadge;
     private readonly Label _recommendedBetLabel;
-    private readonly Label _buyBonusLabel;
+    private readonly Label _evLabel;
     private readonly Label _plainReasonLabel;
-    private readonly Label _scatterLabel;
-    private readonly Label _verdictLabel;
-    private readonly Label _rtpLabel;
+    private readonly Label _roadmapLabel;
+    private readonly Label _forecastLabel;
+    private readonly Label _geminiLabel;
     private readonly Label _riskLabel;
     private readonly Label _disclaimerLabel;
 
@@ -56,7 +56,7 @@ public sealed class FloatingOverlayForm : Form
         FormBorderStyle = FormBorderStyle.None;
         StartPosition = FormStartPosition.Manual;
         Location = new Point(24, 24);
-        Size = new Size(396, 360);
+        Size = new Size(404, 378);
         BackColor = Color.FromArgb(18, 22, 31);
         Opacity = 0.92;
         TopMost = true;
@@ -71,28 +71,28 @@ public sealed class FloatingOverlayForm : Form
             BackColor = Color.FromArgb(18, 22, 31)
         };
 
-        _headerLabel = CreateLabel("SLOT INTEL • QUYẾT ĐỊNH NHANH (CHỈ QUAN SÁT)", 8.5f, FontStyle.Bold, Color.FromArgb(148, 163, 184));
-        _gameLabel = CreateLabel("Trò chơi: Chưa nhận diện | Phiên: --", 9.5f, FontStyle.Bold, Color.White);
+        _headerLabel = CreateLabel("SLOT INTEL • BACCARAT AI (CHỈ QUAN SÁT)", 8.5f, FontStyle.Bold, Color.FromArgb(148, 163, 184));
+        _tableLabel = CreateLabel("Bàn: Chưa nhận diện | 0 ván", 9.5f, FontStyle.Bold, Color.White);
         _statusBadge = new Label
         {
-            Text = "GIỮ NGUYÊN (GIỮ NGUYÊN)",
+            Text = "ĐẶT NHÀ CÁI (B)",
             AutoSize = false,
             Dock = DockStyle.Fill,
             Height = 34,
             TextAlign = ContentAlignment.MiddleCenter,
             Font = new Font("Segoe UI", 11f, FontStyle.Bold),
             ForeColor = Color.White,
-            BackColor = Color.FromArgb(30, 64, 175),
+            BackColor = Color.FromArgb(199, 46, 56),
             Margin = new Padding(0, 4, 0, 4)
         };
-        _recommendedBetLabel = CreateLabel("Quay / vòng: -- | Vùng an toàn: --", 9.5f, FontStyle.Bold, Color.FromArgb(134, 239, 172));
-        _buyBonusLabel = CreateLabel("Mua Hũ: CHƯA ĐỦ DỮ LIỆU MUA HŨ", 9f, FontStyle.Bold, Color.FromArgb(216, 180, 254));
-        _plainReasonLabel = CreateLabel("Lý do: Đang thu thập vòng quay đầu tiên để đánh giá.", 8.5f, FontStyle.Regular, Color.FromArgb(226, 232, 240));
-        _scatterLabel = CreateLabel("Scatter: 0 | Chuỗi chưa thấy: 0 vòng", 8.8f, FontStyle.Regular, Color.FromArgb(250, 204, 21));
-        _verdictLabel = CreateLabel("Kiểm định Scatter: Đang chờ dữ liệu đủ mẫu", 8.3f, FontStyle.Italic, Color.FromArgb(186, 230, 253));
-        _rtpLabel = CreateLabel("RTP quan sát: -- | Lý thuyết: -- | Tin cậy: --", 8.8f, FontStyle.Regular, Color.FromArgb(167, 243, 208));
-        _riskLabel = CreateLabel("Rủi ro vốn: Chưa có cảnh báo", 8.5f, FontStyle.Bold, Color.FromArgb(253, 186, 116));
-        _disclaimerLabel = CreateLabel("RNG độc lập • Không can thiệp cược • Click-through: BẬT", 7.8f, FontStyle.Regular, Color.FromArgb(148, 163, 184));
+        _recommendedBetLabel = CreateLabel("Cược đề xuất: -- | Vùng an toàn (≤2%): --", 9.5f, FontStyle.Bold, Color.FromArgb(134, 239, 172));
+        _evLabel = CreateLabel("EV: Nhà Cái -1.06% | Nhà Con -1.24% | Tránh Hòa (-14.36%)", 8.8f, FontStyle.Bold, Color.FromArgb(251, 146, 60));
+        _plainReasonLabel = CreateLabel("Lý do: Ưu tiên Nhà Cái (House Edge thấp nhất). Không gấp thếp.", 8.5f, FontStyle.Regular, Color.FromArgb(226, 232, 240));
+        _roadmapLabel = CreateLabel("Bảng cầu: B 0 / P 0 / T 0 | Chưa có bệt", 8.8f, FontStyle.Regular, Color.FromArgb(250, 204, 21));
+        _forecastLabel = CreateLabel("Xác suất 8 bộ bài: B 45.86% | P 44.62% | T 9.52%", 8.8f, FontStyle.Regular, Color.FromArgb(167, 243, 208));
+        _geminiLabel = CreateLabel("Cố vấn Gemini: Chờ cấu hình / phân tích cầu", 8.5f, FontStyle.Bold, Color.FromArgb(192, 132, 252));
+        _riskLabel = CreateLabel("Quản trị vốn: An toàn • Không Martingale", 8.5f, FontStyle.Bold, Color.FromArgb(253, 186, 116));
+        _disclaimerLabel = CreateLabel("Không tự đặt cược • Không đảm bảo thắng • Click-through: BẬT", 7.8f, FontStyle.Regular, Color.FromArgb(148, 163, 184));
 
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
@@ -107,14 +107,14 @@ public sealed class FloatingOverlayForm : Form
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
         layout.Controls.Add(_headerLabel, 0, 0);
-        layout.Controls.Add(_gameLabel, 0, 1);
+        layout.Controls.Add(_tableLabel, 0, 1);
         layout.Controls.Add(_statusBadge, 0, 2);
         layout.Controls.Add(_recommendedBetLabel, 0, 3);
-        layout.Controls.Add(_buyBonusLabel, 0, 4);
+        layout.Controls.Add(_evLabel, 0, 4);
         layout.Controls.Add(_plainReasonLabel, 0, 5);
-        layout.Controls.Add(_scatterLabel, 0, 6);
-        layout.Controls.Add(_verdictLabel, 0, 7);
-        layout.Controls.Add(_rtpLabel, 0, 8);
+        layout.Controls.Add(_roadmapLabel, 0, 6);
+        layout.Controls.Add(_forecastLabel, 0, 7);
+        layout.Controls.Add(_geminiLabel, 0, 8);
         layout.Controls.Add(_riskLabel, 0, 9);
         layout.Controls.Add(_disclaimerLabel, 0, 10);
 
@@ -138,7 +138,6 @@ public sealed class FloatingOverlayForm : Form
             {
                 cp.ExStyle |= WsExTransparent;
             }
-
             return cp;
         }
     }
@@ -151,120 +150,114 @@ public sealed class FloatingOverlayForm : Form
         if (IsHandleCreated)
         {
             var exStyle = GetWindowLongPtr(Handle, GwlExStyle).ToInt64();
-            if (enabled)
-            {
-                exStyle |= WsExTransparent;
-            }
-            else
-            {
-                exStyle &= ~WsExTransparent;
-            }
-
+            if (enabled) exStyle |= WsExTransparent;
+            else exStyle &= ~WsExTransparent;
             exStyle |= WsExTopmost | WsExToolWindow | WsExLayered;
             SetWindowLongPtr(Handle, GwlExStyle, new IntPtr(exStyle));
         }
 
-        _disclaimerLabel.Text = $"RNG độc lập • Không can thiệp cược • Click-through: {(enabled ? "BẬT" : "TẮT (có thể kéo)")}";
+        _disclaimerLabel.Text = $"Không tự đặt cược • Không đảm bảo thắng • Click-through: {(enabled ? "BẬT" : "TẮT (có thể kéo)")}";
     }
 
-    public void UpdateAnalysis(AnalysisSnapshotDto snapshot, string? fallbackGameName = null, string? visionState = null)
+    public void UpdateAnalysis(AnalysisSnapshotDto snapshot, string? fallbackTableName = null, string? visionState = null)
     {
         if (InvokeRequired)
         {
-            BeginInvoke(() => UpdateAnalysis(snapshot, fallbackGameName, visionState));
+            BeginInvoke(() => UpdateAnalysis(snapshot, fallbackTableName, visionState));
             return;
         }
 
-        var gameName = snapshot.Session?.GameName ?? fallbackGameName ?? "Chưa nhận diện";
-        var spins = snapshot.Session?.TotalSpins ?? snapshot.Session?.SpinCount ?? 0;
+        var tableName = snapshot.Session?.EffectiveTableName ?? fallbackTableName ?? "Chưa nhận diện";
+        var hands = snapshot.Session?.EffectiveHandCount ?? 0;
         var stateTag = string.IsNullOrWhiteSpace(visionState) ? string.Empty : $" • {visionState}";
-        _gameLabel.Text = $"{gameName} • {spins} vòng{stateTag}";
+        _tableLabel.Text = $"{tableName} • {hands} ván{stateTag}";
 
         var rec = snapshot.Recommendation;
         var simple = snapshot.EffectiveSimpleDecision;
-        var status = RecommendationStatuses.IsKnown(rec?.Status) ? rec!.Status : RecommendationStatuses.Keep;
+        var status = RecommendationStatuses.IsKnown(rec?.Status) ? rec!.Status : RecommendationStatuses.PauseObserve;
         var betAction = !string.IsNullOrWhiteSpace(simple?.BetAction) ? simple!.BetAction! : status;
 
-        _statusBadge.Text = string.Equals(betAction, status, StringComparison.Ordinal)
-            ? betAction
-            : $"{betAction} ({status})";
+        _statusBadge.Text = betAction;
         _statusBadge.BackColor = GetStatusColor(status, betAction);
 
         var recBet = simple?.RecommendedBetAmount ?? rec?.SuggestedBet ?? rec?.CurrentBet;
-        var betText = recBet is not null ? $"{recBet:N0}đ/vòng" : "--";
+        var betText = recBet is not null ? $"{recBet:N0}đ/ván" : "--";
         var rangeText = simple?.SafeBetRange?.Min is not null && simple.SafeBetRange.Max is not null
             ? $"{simple.SafeBetRange.Min:N0}–{simple.SafeBetRange.Max:N0}đ"
             : "--";
-        _recommendedBetLabel.Text = $"Quay: {betText} | An toàn: {rangeText}";
+        _recommendedBetLabel.Text = $"Cược: {betText} | An toàn: {rangeText}";
 
-        var buyDecision = !string.IsNullOrWhiteSpace(simple?.BuyBonusDecision)
-            ? simple!.BuyBonusDecision!
-            : "CHƯA ĐỦ DỮ LIỆU MUA HŨ";
-        var maxBuyText = simple?.MaxSafeBuyPrice is > 0
-            ? $" (Tối đa: {simple.MaxSafeBuyPrice.Value:N0}đ)"
-            : string.Empty;
-        _buyBonusLabel.Text = $"Mua Hũ: {buyDecision}{maxBuyText}";
-        _buyBonusLabel.ForeColor = GetBuyBonusColor(buyDecision);
+        var evText = !string.IsNullOrWhiteSpace(simple?.EvSummary)
+            ? simple!.EvSummary!
+            : "EV: B -1.06% | P -1.24% | Tránh Hòa (-14.36%)";
+        _evLabel.Text = Truncate(evText, 74);
 
         var reasonText = !string.IsNullOrWhiteSpace(simple?.PlainReason)
             ? simple!.PlainReason!
-            : (rec?.Reason ?? "Tiếp tục quan sát dữ liệu phiên chơi.");
+            : (rec?.Reason ?? "Tiếp tục quan sát dữ liệu ván Baccarat.");
         _plainReasonLabel.Text = $"Lý do: {Truncate(reasonText, 92)}";
 
-        var scatter = snapshot.ScatterBonus;
-        var scatterCount = scatter?.EffectiveScatterCount ?? 0;
-        var drought = scatter?.SpinsSinceLastScatter ?? 0;
-        var perSpin = scatter?.ScattersPerSpin is not null ? $" ({scatter.ScattersPerSpin:F2}/vòng)" : string.Empty;
-        _scatterLabel.Text = $"Scatter: {scatterCount}{perSpin} | Chuỗi chưa thấy: {drought} vòng";
-        _verdictLabel.Text = $"Kiểm định Scatter: {Truncate(scatter?.EffectiveVerdict ?? "RNG độc lập", 70)}";
+        var road = snapshot.Roadmap;
+        if (road is not null)
+        {
+            var streak = !string.IsNullOrWhiteSpace(road.EffectiveStreakSide) && road.EffectiveStreakLength > 0
+                ? $"Bệt {road.EffectiveStreakSide}×{road.EffectiveStreakLength}"
+                : "Chưa có bệt";
+            _roadmapLabel.Text = $"Bảng cầu: B {road.BankerCount} / P {road.PlayerCount} / T {road.TieCount} • {streak}";
+        }
 
-        var rtp = snapshot.RtpVolatility;
-        var obsRtp = rtp?.EffectiveObservedRtpPercent is not null ? $"{rtp.EffectiveObservedRtpPercent.Value:F2}%" : "--";
-        var theoRtp = rtp?.EffectiveTheoreticalRtpPercent is not null ? $"{rtp.EffectiveTheoreticalRtpPercent.Value:F2}%" : "--";
+        var forecast = snapshot.NextHandForecast;
+        var bPct = forecast?.BankerProbPct ?? 45.86;
+        var pPct = forecast?.PlayerProbPct ?? 44.62;
+        var tPct = forecast?.TieProbPct ?? 9.52;
         var conf = rec?.Confidence is not null ? $"{rec.Confidence.Value * 100:F0}%" : "--";
-        _rtpLabel.Text = $"RTP: {obsRtp} / {theoRtp} | Tin cậy: {conf}";
+        _forecastLabel.Text = $"Xác suất: B {bPct:F2}% | P {pPct:F2}% | T {tPct:F2}% (Tin cậy {conf})";
+
+        var gemini = snapshot.GeminiAdvisor;
+        if (gemini is not null && gemini.Enabled)
+        {
+            var gSide = string.IsNullOrWhiteSpace(gemini.SuggestedSide) ? "?" : gemini.SuggestedSide;
+            var gConf = gemini.Confidence is not null ? $"{gemini.Confidence.Value * 100:F0}%" : "--";
+            var gModel = string.IsNullOrWhiteSpace(gemini.Model) ? "gemini" : gemini.Model;
+            var gDetail = !string.IsNullOrWhiteSpace(gemini.PatternRead) ? gemini.PatternRead : gemini.VietnameseReason;
+            _geminiLabel.Text = Truncate($"Gemini ({gModel}): {gSide} {gConf} • {gDetail}", 78);
+        }
+        else if (gemini is not null && !string.IsNullOrWhiteSpace(gemini.VietnameseReason))
+        {
+            _geminiLabel.Text = Truncate($"Gemini: {gemini.VietnameseReason}", 78);
+        }
 
         var risk = snapshot.EffectiveRisk;
         var riskWarning = risk?.EffectiveWarning ?? rec?.EffectiveExpectedRiskText ?? "Theo dõi ngân sách an toàn";
-        _riskLabel.Text = $"Rủi ro vốn: {Truncate(riskWarning, 70)}";
-        _riskLabel.ForeColor = (risk?.IsStopTriggered == true || status == RecommendationStatuses.StopSession || betAction == "DỪNG CHƠI")
+        _riskLabel.Text = $"Quản trị vốn: {Truncate(riskWarning, 70)}";
+        _riskLabel.ForeColor = (risk?.IsStopTriggered == true || status == RecommendationStatuses.StopSession || betAction.Contains("DỪNG"))
             ? Color.FromArgb(248, 113, 113)
             : Color.FromArgb(253, 186, 116);
     }
 
     public static Color GetStatusColor(string status, string? betAction = null)
     {
-        if (string.Equals(betAction, "DỪNG CHƠI", StringComparison.Ordinal))
-            return Color.FromArgb(220, 38, 38);
-        if (string.Equals(betAction, "NÂNG TIỀN", StringComparison.Ordinal))
-            return Color.FromArgb(22, 163, 74);
-        if (string.Equals(betAction, "GIẢM TIỀN", StringComparison.Ordinal))
-            return Color.FromArgb(217, 119, 6);
+        var check = (betAction ?? status).ToUpperInvariant();
+        if (check.Contains("DỪNG")) return Color.FromArgb(220, 38, 38);
+        if (check.Contains("NHÀ CÁI") || check.Contains("(B)")) return Color.FromArgb(199, 46, 56);
+        if (check.Contains("NHÀ CON") || check.Contains("(P)")) return Color.FromArgb(37, 99, 235);
+        if (check.Contains("ĐỨNG NGOÀI") || check.Contains("QUAN SÁT")) return Color.FromArgb(217, 119, 6);
 
         return status switch
         {
-            RecommendationStatuses.Keep => Color.FromArgb(37, 99, 235),
-            RecommendationStatuses.ReduceBet => Color.FromArgb(217, 119, 6),
-            RecommendationStatuses.ConsiderIncrease => Color.FromArgb(22, 163, 74),
-            RecommendationStatuses.DoNotBuyBonus => Color.FromArgb(147, 51, 234),
+            RecommendationStatuses.BetBanker => Color.FromArgb(199, 46, 56),
+            RecommendationStatuses.BetPlayer => Color.FromArgb(37, 99, 235),
+            RecommendationStatuses.PauseObserve => Color.FromArgb(217, 119, 6),
             RecommendationStatuses.StopSession => Color.FromArgb(220, 38, 38),
             _ => Color.FromArgb(51, 65, 85)
         };
     }
 
-    private static Color GetBuyBonusColor(string decision) => decision switch
-    {
-        "CÓ THỂ CÂN NHẮC MUA HŨ" => Color.FromArgb(134, 239, 172),
-        "KHÔNG NÊN MUA HŨ" => Color.FromArgb(248, 113, 113),
-        "GAME KHÔNG CÓ MUA HŨ" => Color.FromArgb(148, 163, 184),
-        _ => Color.FromArgb(216, 180, 254)
-    };
-
     private static Label CreateLabel(string text, float size, FontStyle style, Color color) => new()
     {
         Text = text,
         AutoSize = true,
-        MaximumSize = new Size(370, 0),
+        MaximumSize = new Size(376, 0),
         Font = new Font("Segoe UI", size, style),
         ForeColor = color,
         Margin = new Padding(0, 2, 0, 2)
@@ -280,9 +273,8 @@ public sealed class FloatingOverlayForm : Form
             return;
         }
 
-        // Allow repositioning when click-through is toggled off
         Capture = false;
-        var msg = Message.Create(Handle, 0x00A1 /* WM_NCLBUTTONDOWN */, new IntPtr(2 /* HTCAPTION */), IntPtr.Zero);
+        var msg = Message.Create(Handle, 0x00A1, new IntPtr(2), IntPtr.Zero);
         WndProc(ref msg);
     }
 }

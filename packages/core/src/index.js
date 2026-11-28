@@ -1,62 +1,72 @@
 /**
- * @fileoverview Public API for @slot-intel/core.
- * Exports SlotIntelligenceService, storage/calibrator, types/validators, and all 10 engines.
+ * @fileoverview Public API for @slot-intel/core (Baccarat AI Intelligence).
+ * Exports BaccaratIntelligenceService, storage/calibrator, types/validators, and all analytical engines.
  */
 
 import { randomUUID } from 'node:crypto';
 import {
-  BUY_BONUS_DECISIONS,
+  BACCARAT_OUTCOMES,
   DATA_ADEQUACY_LEVELS,
   INDETERMINABLE_FACTORS_DEFAULT,
   OBSERVATION_SOURCES,
   RECOMMENDATION_STATUSES,
   SIMPLE_BET_ACTIONS,
   ValidationError,
+  normalizeBaccaratOutcome,
+  validateHandObservation,
   validateRecommendation,
-  validateSessionConfig,
-  validateSpinObservation
+  validateSessionConfig
 } from './types.js';
 import * as statisticalEngine from './engines/statistical.js';
 import {
-  analyzeProbabilities,
-  buildNextSpinForecast,
-  buildSpinHistory
-} from './engines/probability.js';
-import { analyzeScatterBonus } from './engines/scatter-bonus.js';
-import { analyzeBuyFeature } from './engines/buy-feature.js';
-import { analyzePatternTrend } from './engines/pattern-trend.js';
-import { analyzeRtpVolatility } from './engines/rtp-volatility.js';
-import { evaluateRiskManagement } from './engines/risk-management.js';
+  HOUSE_EDGE_BANKER_COMMISSION_PCT,
+  HOUSE_EDGE_BANKER_SUPERSIX_PCT,
+  HOUSE_EDGE_PLAYER_PCT,
+  HOUSE_EDGE_TIE_PCT,
+  THEORETICAL_P_BANKER,
+  THEORETICAL_P_PLAYER,
+  THEORETICAL_P_TIE,
+  TOTAL_SHOE_CARDS_8_DECK,
+  analyzeShoeProbability,
+  toBaccaratPointValue
+} from './engines/shoe-probability.js';
+import { analyzeRoadmap } from './engines/roadmap.js';
+import { evaluateRiskManagement, roundToPracticalChip } from './engines/risk-management.js';
 import {
-  comparePhases,
-  compareSessionsByGame,
-  summarizeSession
-} from './engines/session-history.js';
-import { evaluateConfidence } from './engines/confidence.js';
+  buildHandHistory,
+  buildNextHandForecast,
+  evaluateConfidence
+} from './engines/forecast-calibrator.js';
+import { buildRecommendation } from './engines/recommendation.js';
 import {
-  buildRecommendation,
-  computeSafeBetRange,
-  roundToPracticalDenomination
-} from './engines/recommendation.js';
-import { SlotDatabase } from './storage/db.js';
+  DEFAULT_GEMINI_MODEL,
+  GEMINI_MODEL_FALLBACKS,
+  VERIFIED_GEMINI_MODELS,
+  GeminiAdvisor,
+  applyGeminiAdvice,
+  buildGeminiPrompt,
+  buildGeminiSnapshot,
+  maskApiKey,
+  normalizeGeminiAdvice,
+  parseGeminiJson
+} from './engines/gemini-advisor.js';
+import { BaccaratDatabase } from './storage/db.js';
 import { Calibrator } from './learning/calibrator.js';
 
-export class SlotIntelligenceService {
+export class BaccaratIntelligenceService {
   /**
    * @param {Object} [options]
    * @param {string} [options.dbPath=':memory:']
-   * @param {number} [options.minBuySamples=15]
    * @param {number} [options.maxBetFraction=0.02]
    */
   constructor(options = {}) {
-    this.db = new SlotDatabase(options.dbPath ?? ':memory:');
+    this.db = new BaccaratDatabase(options.dbPath ?? ':memory:');
     this.calibrator = new Calibrator(this.db);
-    this.minBuySamples = options.minBuySamples ?? 15;
     this.maxBetFraction = options.maxBetFraction ?? 0.02;
   }
 
   /**
-   * Starts or resumes a game session.
+   * Starts or resumes a Baccarat table session.
    * @param {import('./types.js').SessionConfig} configInput
    */
   startSession(configInput) {
@@ -65,10 +75,10 @@ export class SlotIntelligenceService {
 
     const existing = this.db.getSession(sessionId);
     if (existing) {
-      if (existing.gameId !== config.gameId) {
+      if (existing.tableId !== config.tableId) {
         throw new ValidationError(
-          `Session "${sessionId}" belongs to game "${existing.gameId}", cannot resume as "${config.gameId}"`,
-          'gameId'
+          `Session "${sessionId}" belongs to table "${existing.tableId}", cannot resume as "${config.tableId}"`,
+          'tableId'
         );
       }
       const analysis = this.analyzeSession(sessionId);
@@ -95,38 +105,25 @@ export class SlotIntelligenceService {
   }
 
   /**
-   * Logs a pre-outcome prediction BEFORE the next spin result arrives.
+   * Logs a pre-outcome prediction BEFORE the next hand result arrives.
    * @param {string} sessionId
    * @param {Object} [options]
    * @param {number} [options.betAmount]
-   * @param {boolean} [options.isBuyFeature]
-   * @param {number} [options.buyFeatureCost]
-   * @param {number} [options.spinIndex]
+   * @param {number} [options.handIndex]
    */
   logPreOutcomePrediction(sessionId, options = {}) {
     const analysis = this.analyzeSession(sessionId, {
-      evaluatingBuyFeature: Boolean(options.isBuyFeature),
       currentBet: options.betAmount
     });
 
-    const scatterEntry = analysis.probability.bySymbol.Scatter;
-    const anyWinEntry = analysis.probability.bySymbol.AnyWin;
-
-    const predictedScatterProb =
-      scatterEntry?.aiPrediction?.estimatedNextSpinHitProb ??
-      scatterEntry?.observed?.hitFrequency ??
-      0.05;
-    const predictedWinProb =
-      anyWinEntry?.aiPrediction?.estimatedNextSpinHitProb ??
-      anyWinEntry?.observed?.hitFrequency ??
-      0.25;
-
     const prediction = this.calibrator.logPrediction(sessionId, {
-      targetSpinIndex: options.spinIndex,
-      predictedScatterProb,
-      predictedWinProb,
-      predictedExpectedRtp: analysis.session.theoreticalRtp ?? analysis.rtpVolatility.observedRtp,
+      targetHandIndex: options.handIndex,
+      shoeId: analysis.session.shoeId,
+      predictedBankerProb: analysis.nextHandForecast.bankerProbPct / 100,
+      predictedPlayerProb: analysis.nextHandForecast.playerProbPct / 100,
+      predictedTieProb: analysis.nextHandForecast.tieProbPct / 100,
       recommendedStatus: analysis.recommendation.status,
+      recommendedSide: analysis.simpleDecision.betSide,
       currentBet: analysis.recommendation.currentBet,
       suggestedBet: analysis.recommendation.suggestedBet,
       confidence: analysis.recommendation.confidence,
@@ -144,59 +141,92 @@ export class SlotIntelligenceService {
   /**
    * Alias for logPreOutcomePrediction.
    */
-  predictNextSpin(sessionId, options = {}) {
+  predictNextHand(sessionId, options = {}) {
     return this.logPreOutcomePrediction(sessionId, options);
   }
 
   /**
-   * Reconciles a previously logged pre-outcome prediction against the observed spin.
+   * Reconciles a logged pre-outcome prediction against the observed hand.
    * @param {string} predictionId
-   * @param {import('./types.js').SpinObservation} spinObservation
+   * @param {import('./types.js').BaccaratHandObservation} handObservation
    */
-  evaluatePredictionOutcome(predictionId, spinObservation) {
-    return this.calibrator.evaluatePredictionOutcome(predictionId, spinObservation);
+  evaluatePredictionOutcome(predictionId, handObservation) {
+    return this.calibrator.evaluatePredictionOutcome(predictionId, handObservation);
   }
 
   /**
-   * Ingests a spin observation, automatically evaluates any pending pre-outcome predictions
-   * for (sessionId, spinIndex), updates isolated game profiles, and returns fresh live analysis.
+   * Ingests a Baccarat hand observation, reconciles pending predictions for (sessionId, handIndex),
+   * updates isolated table profiles, and returns full live analysis.
    *
-   * @param {any} rawSpin
+   * @param {any} rawHand
    * @param {Object} [options]
    * @param {string} [options.predictionId]
    * @param {boolean} [options.autoCreateSession=false]
    */
-  ingestSpin(rawSpin, options = {}) {
-    const obs = validateSpinObservation(rawSpin);
-    let session = this.db.getSession(obs.sessionId);
+  ingestHand(rawHand, options = {}) {
+    if (!rawHand || typeof rawHand !== 'object') {
+      throw new ValidationError('BaccaratHandObservation must be an object');
+    }
+
+    const sessionIdKey = typeof rawHand.sessionId === 'string' ? rawHand.sessionId.trim() : '';
+    let session = sessionIdKey ? this.db.getSession(sessionIdKey) : null;
+
+    const hasBalanceBefore = rawHand.balanceBefore !== undefined && rawHand.balanceBefore !== null;
+    const hasBalanceAfter = rawHand.balanceAfter !== undefined && rawHand.balanceAfter !== null;
+    const rawBet = typeof rawHand.betAmount === 'number' && Number.isFinite(rawHand.betAmount) ? rawHand.betAmount : 0;
+    const rawWin = typeof rawHand.winAmount === 'number' && Number.isFinite(rawHand.winAmount) ? rawHand.winAmount : 0;
+
+    let hydratedInput = rawHand;
+    if (session && (!hasBalanceBefore || !hasBalanceAfter)) {
+      const derivedBefore = hasBalanceBefore ? rawHand.balanceBefore : session.currentBankroll;
+      const derivedAfter = hasBalanceAfter
+        ? rawHand.balanceAfter
+        : Math.max(0, derivedBefore - rawBet + rawWin);
+      hydratedInput = {
+        ...rawHand,
+        balanceBefore: derivedBefore,
+        balanceAfter: derivedAfter
+      };
+    } else if (!session && options.autoCreateSession && !hasBalanceBefore && !hasBalanceAfter) {
+      const fallbackBankroll = Math.max(1000, rawBet * 50);
+      hydratedInput = {
+        ...rawHand,
+        balanceBefore: fallbackBankroll,
+        balanceAfter: Math.max(0, fallbackBankroll - rawBet + rawWin)
+      };
+    }
+
+    const obs = validateHandObservation(hydratedInput);
 
     if (!session) {
       if (options.autoCreateSession) {
         const startBankroll = obs.balanceBefore > 0 ? obs.balanceBefore : obs.balanceAfter + obs.betAmount;
-        session = this.db.createSession({
+        const autoConfig = validateSessionConfig({
           sessionId: obs.sessionId,
-          gameId: obs.gameId,
-          gameName: obs.gameName,
-          provider: obs.provider,
-          bankroll: startBankroll,
-          baseBet: obs.betAmount > 0 ? obs.betAmount : 1
+          tableId: obs.tableId,
+          tableName: obs.tableName,
+          provider: rawHand.provider ?? 'unknown',
+          shoeId: obs.shoeId,
+          bankroll: startBankroll > 0 ? startBankroll : 1000,
+          baseBet: obs.betAmount > 0 ? obs.betAmount : 10,
+          isCommissionFree: obs.isCommissionFree
         });
+        session = this.db.createSession({ ...autoConfig, sessionId: obs.sessionId });
       } else {
         throw new ValidationError(`Session "${obs.sessionId}" does not exist`, 'sessionId');
       }
     }
 
-    if (session.gameId !== obs.gameId) {
+    if (session.tableId !== obs.tableId) {
       throw new ValidationError(
-        `Game isolation violation: session "${obs.sessionId}" is locked to gameId="${session.gameId}", received "${obs.gameId}"`,
-        'gameId'
+        `Table isolation violation: session "${obs.sessionId}" is locked to tableId="${session.tableId}", received "${obs.tableId}"`,
+        'tableId'
       );
     }
 
-    this.db.insertSpinObservation(obs);
+    this.db.insertHandObservation(obs);
 
-    // Evaluate any explicit predictionId or pending pre-outcome predictions matching this spinIndex
-    const pendingList = this.db.getPendingPredictionsForSpin(obs.sessionId, obs.spinIndex);
+    const pendingList = this.db.getPendingPredictionsForHand(obs.sessionId, obs.handIndex);
     const pendingIds = new Set(pendingList.map((p) => p.predictionId));
     if (options.predictionId && !pendingIds.has(options.predictionId)) {
       const explicitPred = this.db.getPrediction(options.predictionId);
@@ -223,7 +253,7 @@ export class SlotIntelligenceService {
   }
 
   /**
-   * Executes all 10 analytical engines + calibrator for a session, strictly isolated to its gameId.
+   * Executes all Baccarat analytical engines + calibrator for a session, isolated by tableId/shoeId.
    * @param {string} sessionId
    * @param {Object} [options]
    */
@@ -233,135 +263,96 @@ export class SlotIntelligenceService {
       throw new ValidationError(`Session "${sessionId}" not found`, 'sessionId');
     }
 
-    const spins = this.db.getSessionSpins(sessionId);
-    const gameProfile = this.db.getGameProfile(session.gameId);
-    const historicalSessions = this.db.getSessionSummariesByGame(session.gameId);
-    const calibration = this.calibrator.getCalibrationMetrics(session.gameId);
+    const hands = this.db.getSessionHands(sessionId);
+    const tableProfile = this.db.getTableProfile(session.tableId);
+    const tableSessions = this.db.getSessionSummariesByTable(session.tableId);
+    const calibration = this.calibrator.getCalibrationMetrics(session.tableId);
 
-    const probability = analyzeProbabilities(spins, {
-      gameId: session.gameId,
-      theoreticalScatterProb: session.theoreticalScatterProb,
-      historicalProfile: gameProfile
+    const shoeProbability = analyzeShoeProbability(hands, {
+      tableId: session.tableId,
+      shoeId: session.shoeId,
+      isCommissionFree: session.isCommissionFree,
+      historicalTableProfile: tableProfile
     });
 
-    const scatterBonus = analyzeScatterBonus(spins, {
-      theoreticalScatterProb: session.theoreticalScatterProb,
-      historicalProfile: gameProfile
-    });
-
-    const hasBuyFeature =
-      options.hasBuyFeature !== undefined && options.hasBuyFeature !== null
-        ? options.hasBuyFeature
-        : (session.hasBuyFeature ?? gameProfile?.hasBuyFeature ?? null);
-
-    const buyFeature = analyzeBuyFeature(spins, {
-      configuredBuyPrice: session.buyFeaturePrice,
-      hasBuyFeature,
-      evaluatingBuyFeature: Boolean(options.evaluatingBuyFeature),
-      remainingBankroll: session.currentBankroll,
-      minSamples: this.minBuySamples
-    });
-
-    const patternTrend = analyzePatternTrend(spins);
-
-    const rtpVolatility = analyzeRtpVolatility(spins, {
-      initialBankroll: session.initialBankroll,
-      theoreticalRtp: session.theoreticalRtp,
-      baseBet: session.baseBet
-    });
-
-    const currentSummary = summarizeSession(spins, session);
-    const phaseComparison = comparePhases(spins);
-    const crossSessionComparison = compareSessionsByGame(
-      session.gameId,
-      historicalSessions,
-      currentSummary
-    );
-    const sessionHistory = {
-      currentSummary,
-      phaseComparison,
-      crossSessionComparison
-    };
-
-    const confidence = evaluateConfidence(spins, {
-      calibrationMetrics: calibration,
-      rtpVolatility
-    });
+    const roadmap = analyzeRoadmap(hands);
 
     const currentBet =
       options.currentBet ??
-      (spins.length > 0 ? spins[spins.length - 1].betAmount : session.baseBet);
+      (hands.length > 0 && hands[hands.length - 1].betAmount > 0
+        ? hands[hands.length - 1].betAmount
+        : session.baseBet);
 
     const risk = evaluateRiskManagement({
+      hands,
       initialBankroll: session.initialBankroll,
       currentBankroll: session.currentBankroll,
       currentBet,
       baseBet: session.baseBet,
       stopLossPct: session.stopLossPct,
-      stopWinPct: session.stopWinPct,
+      takeProfitPct: session.takeProfitPct,
       maxBetFraction: this.maxBetFraction,
-      rtpVolatility,
-      patternTrend,
-      dataAdequacy: confidence.dataAdequacy
+      shoeProbability
     });
+
+    const confidence = evaluateConfidence(hands, {
+      calibration,
+      shoeProbability
+    });
+
+    const nextHandForecast = buildNextHandForecast({
+      hands,
+      shoeProbability,
+      calibration
+    });
+
+    const handHistory = buildHandHistory(hands, { limit: options.historyLimit ?? 50 });
 
     const recommendation = buildRecommendation({
-      spins,
+      hands,
       sessionConfig: session,
-      probability,
-      scatterBonus,
-      buyFeature,
-      patternTrend,
-      rtpVolatility,
+      shoeProbability,
+      roadmap,
       riskManagement: risk,
-      sessionHistory,
       confidenceResult: confidence,
-      options
-    });
-
-    const spinHistory = buildSpinHistory(spins, { limit: options.historyLimit ?? 50 });
-    const nextSpinForecast = buildNextSpinForecast({
-      spins,
-      probability,
-      rtpVolatility,
-      calibration
+      options: { ...options, currentBet }
     });
 
     return {
       session,
       recommendation,
       simpleDecision: recommendation.simpleDecision,
-      symbolStats: probability.symbols,
-      perSymbolStats: probability.perSymbolStats,
-      perSymbolStatsMap: probability.perSymbolStatsMap,
-      spinHistory,
-      nextSpinForecast,
-      probability,
-      scatterBonus,
-      buyFeature,
-      patternTrend,
-      rtpVolatility,
+      evComparison: shoeProbability.evComparison,
+      shoeProbability,
+      roadmap,
       risk,
-      sessionHistory,
+      nextHandForecast,
+      handHistory,
       confidence,
       calibration,
+      sessionHistory: {
+        tableId: session.tableId,
+        crossTableIsolationVerified: true,
+        priorSessionsCount: tableSessions.filter((s) => s.sessionId !== sessionId).length,
+        tableSessions: tableSessions.slice(-10)
+      },
       indeterminableFactors: [...INDETERMINABLE_FACTORS_DEFAULT]
     };
   }
 
   /**
-   * @param {string} gameId
+   * @param {string} tableId
    */
-  getGameProfile(gameId) {
-    const profile = this.db.getGameProfile(gameId);
-    const calibration = this.calibrator.getCalibrationMetrics(gameId);
+  getTableProfile(tableId) {
+    const profile = this.db.getTableProfile(tableId);
+    const calibration = this.calibrator.getCalibrationMetrics(tableId);
     return profile ? { ...profile, calibration } : null;
   }
 
-  listGames() {
-    return this.db.listGameProfiles().map((p) => ({
+  listTables() {
+    return this.db.listTableProfiles().map((p) => ({
       ...p,
-      calibration: this.calibrator.getCalibrationMetrics(p.gameId)
+      calibration: this.calibrator.getCalibrationMetrics(p.tableId)
     }));
   }
 
@@ -379,35 +370,49 @@ export class SlotIntelligenceService {
 }
 
 export {
-  // Types & validators
+  // Constants & validators
+  BACCARAT_OUTCOMES,
   RECOMMENDATION_STATUSES,
   SIMPLE_BET_ACTIONS,
-  BUY_BONUS_DECISIONS,
   DATA_ADEQUACY_LEVELS,
   OBSERVATION_SOURCES,
   INDETERMINABLE_FACTORS_DEFAULT,
   ValidationError,
-  validateSpinObservation,
+  normalizeBaccaratOutcome,
+  validateHandObservation,
   validateSessionConfig,
   validateRecommendation,
+  // 8-deck theoretical constants
+  TOTAL_SHOE_CARDS_8_DECK,
+  THEORETICAL_P_BANKER,
+  THEORETICAL_P_PLAYER,
+  THEORETICAL_P_TIE,
+  HOUSE_EDGE_BANKER_COMMISSION_PCT,
+  HOUSE_EDGE_BANKER_SUPERSIX_PCT,
+  HOUSE_EDGE_PLAYER_PCT,
+  HOUSE_EDGE_TIE_PCT,
   // Storage & Learning
-  SlotDatabase,
+  BaccaratDatabase,
   Calibrator,
-  // All 10 analytical engines
+  // Engines
   statisticalEngine,
-  analyzeProbabilities,
-  buildSpinHistory,
-  buildNextSpinForecast,
-  analyzeScatterBonus,
-  analyzeBuyFeature,
-  analyzePatternTrend,
-  analyzeRtpVolatility,
+  analyzeShoeProbability,
+  toBaccaratPointValue,
+  analyzeRoadmap,
   evaluateRiskManagement,
-  summarizeSession,
-  comparePhases,
-  compareSessionsByGame,
+  roundToPracticalChip,
   evaluateConfidence,
+  buildNextHandForecast,
+  buildHandHistory,
   buildRecommendation,
-  computeSafeBetRange,
-  roundToPracticalDenomination
+  DEFAULT_GEMINI_MODEL,
+  GEMINI_MODEL_FALLBACKS,
+  VERIFIED_GEMINI_MODELS,
+  GeminiAdvisor,
+  applyGeminiAdvice,
+  buildGeminiPrompt,
+  buildGeminiSnapshot,
+  maskApiKey,
+  normalizeGeminiAdvice,
+  parseGeminiJson
 };

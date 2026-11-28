@@ -1,6 +1,7 @@
 /**
- * @fileoverview Atomic SQLite persistence (via built-in `node:sqlite`) + JSONL export/import.
- * Enforces strict gameId isolation across sessions, profiles, predictions, and outcomes.
+ * @fileoverview Atomic SQLite persistence (via built-in `node:sqlite`) + JSONL export/import
+ * for Baccarat sessions, hand observations, pre-outcome predictions, outcomes, and table profiles.
+ * Enforces strict tableId & shoeId isolation.
  */
 
 import fs from 'node:fs';
@@ -8,7 +9,7 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { ValidationError } from '../types.js';
 
-export class SlotDatabase {
+export class BaccaratDatabase {
   /**
    * @param {string} [dbPath=':memory:']
    */
@@ -28,66 +29,62 @@ export class SlotDatabase {
 
       CREATE TABLE IF NOT EXISTS sessions (
         session_id TEXT PRIMARY KEY,
-        game_id TEXT NOT NULL,
-        game_name TEXT NOT NULL,
+        table_id TEXT NOT NULL,
+        table_name TEXT NOT NULL,
         provider TEXT NOT NULL,
+        shoe_id TEXT NOT NULL,
         initial_bankroll REAL NOT NULL,
         current_bankroll REAL NOT NULL,
         base_bet REAL NOT NULL,
-        theoretical_rtp REAL,
-        theoretical_scatter_prob REAL,
+        is_commission_free INTEGER NOT NULL DEFAULT 0,
         stop_loss_pct REAL NOT NULL,
-        stop_win_pct REAL,
-        buy_feature_price REAL,
-        has_buy_feature INTEGER,
+        take_profit_pct REAL,
         status TEXT NOT NULL DEFAULT 'ACTIVE',
         created_at INTEGER NOT NULL,
         updated_at INTEGER NOT NULL
       );
 
-      CREATE INDEX IF NOT EXISTS idx_sessions_game_id ON sessions(game_id);
+      CREATE INDEX IF NOT EXISTS idx_sessions_table_id ON sessions(table_id);
 
-      CREATE TABLE IF NOT EXISTS spin_observations (
+      CREATE TABLE IF NOT EXISTS hand_observations (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
-        spin_id TEXT NOT NULL,
+        hand_id TEXT NOT NULL,
         session_id TEXT NOT NULL,
-        game_id TEXT NOT NULL,
-        game_name TEXT NOT NULL,
-        provider TEXT NOT NULL,
-        spin_index INTEGER NOT NULL,
+        table_id TEXT NOT NULL,
+        table_name TEXT NOT NULL,
+        shoe_id TEXT NOT NULL,
+        hand_index INTEGER NOT NULL,
         timestamp INTEGER NOT NULL,
+        outcome TEXT NOT NULL,
+        bet_side TEXT,
         bet_amount REAL NOT NULL,
         win_amount REAL NOT NULL,
         balance_before REAL NOT NULL,
         balance_after REAL NOT NULL,
-        reel_grid_json TEXT NOT NULL,
-        symbols_detected_json TEXT NOT NULL,
-        scatter_count INTEGER NOT NULL,
-        wild_count INTEGER NOT NULL,
-        bonus_count INTEGER NOT NULL,
-        free_spin_count INTEGER NOT NULL,
-        is_free_spin INTEGER NOT NULL,
-        buy_feature_cost REAL NOT NULL,
-        is_buy_feature INTEGER NOT NULL,
+        is_commission_free INTEGER NOT NULL,
+        side_events_json TEXT NOT NULL,
+        cards_observed_json TEXT NOT NULL,
         recognition_confidence REAL NOT NULL,
         source TEXT NOT NULL,
-        UNIQUE(session_id, spin_index),
+        UNIQUE(session_id, hand_index),
         FOREIGN KEY(session_id) REFERENCES sessions(session_id) ON DELETE CASCADE
       );
 
-      CREATE INDEX IF NOT EXISTS idx_spins_session_idx ON spin_observations(session_id, spin_index);
-      CREATE INDEX IF NOT EXISTS idx_spins_game_id ON spin_observations(game_id);
+      CREATE INDEX IF NOT EXISTS idx_hands_session_idx ON hand_observations(session_id, hand_index);
+      CREATE INDEX IF NOT EXISTS idx_hands_table_shoe ON hand_observations(table_id, shoe_id);
 
       CREATE TABLE IF NOT EXISTS predictions (
         prediction_id TEXT PRIMARY KEY,
         session_id TEXT NOT NULL,
-        game_id TEXT NOT NULL,
-        target_spin_index INTEGER NOT NULL,
+        table_id TEXT NOT NULL,
+        shoe_id TEXT NOT NULL,
+        target_hand_index INTEGER NOT NULL,
         created_at INTEGER NOT NULL,
-        predicted_scatter_prob REAL NOT NULL,
-        predicted_win_prob REAL NOT NULL,
-        predicted_expected_rtp REAL,
+        predicted_banker_prob REAL NOT NULL,
+        predicted_player_prob REAL NOT NULL,
+        predicted_tie_prob REAL NOT NULL,
         recommended_status TEXT NOT NULL,
+        recommended_side TEXT,
         current_bet REAL NOT NULL,
         suggested_bet REAL NOT NULL,
         confidence REAL NOT NULL,
@@ -97,61 +94,46 @@ export class SlotDatabase {
         FOREIGN KEY(session_id) REFERENCES sessions(session_id) ON DELETE CASCADE
       );
 
-      CREATE INDEX IF NOT EXISTS idx_predictions_lookup ON predictions(session_id, target_spin_index, status);
-      CREATE INDEX IF NOT EXISTS idx_predictions_game ON predictions(game_id);
+      CREATE INDEX IF NOT EXISTS idx_predictions_lookup ON predictions(session_id, target_hand_index, status);
+      CREATE INDEX IF NOT EXISTS idx_predictions_table ON predictions(table_id);
 
       CREATE TABLE IF NOT EXISTS prediction_outcomes (
         prediction_id TEXT PRIMARY KEY,
         session_id TEXT NOT NULL,
-        game_id TEXT NOT NULL,
-        target_spin_index INTEGER NOT NULL,
+        table_id TEXT NOT NULL,
+        shoe_id TEXT NOT NULL,
+        target_hand_index INTEGER NOT NULL,
         evaluated_at INTEGER NOT NULL,
-        actual_scatter_hit INTEGER NOT NULL,
-        actual_win_hit INTEGER NOT NULL,
-        actual_win_amount REAL NOT NULL,
+        actual_outcome TEXT NOT NULL,
+        actual_bet_side TEXT,
         actual_bet_amount REAL NOT NULL,
-        actual_rtp REAL NOT NULL,
-        brier_scatter REAL NOT NULL,
-        brier_win REAL NOT NULL,
+        actual_win_amount REAL NOT NULL,
+        brier_multi_class REAL NOT NULL,
+        brier_banker REAL NOT NULL,
+        brier_player REAL NOT NULL,
         calibration_abs_error REAL NOT NULL,
         within_expected_risk INTEGER NOT NULL,
         outcome_json TEXT NOT NULL,
         FOREIGN KEY(prediction_id) REFERENCES predictions(prediction_id) ON DELETE CASCADE
       );
 
-      CREATE INDEX IF NOT EXISTS idx_outcomes_game ON prediction_outcomes(game_id);
+      CREATE INDEX IF NOT EXISTS idx_outcomes_table ON prediction_outcomes(table_id);
 
-      CREATE TABLE IF NOT EXISTS game_profiles (
-        game_id TEXT PRIMARY KEY,
-        game_name TEXT NOT NULL,
+      CREATE TABLE IF NOT EXISTS table_profiles (
+        table_id TEXT PRIMARY KEY,
+        table_name TEXT NOT NULL,
         provider TEXT NOT NULL,
-        theoretical_rtp REAL,
-        theoretical_scatter_prob REAL,
-        has_buy_feature INTEGER,
+        is_commission_free INTEGER NOT NULL DEFAULT 0,
         total_sessions INTEGER NOT NULL DEFAULT 0,
-        total_spins INTEGER NOT NULL DEFAULT 0,
+        total_hands INTEGER NOT NULL DEFAULT 0,
+        total_banker INTEGER NOT NULL DEFAULT 0,
+        total_player INTEGER NOT NULL DEFAULT 0,
+        total_tie INTEGER NOT NULL DEFAULT 0,
         total_bet REAL NOT NULL DEFAULT 0,
         total_win REAL NOT NULL DEFAULT 0,
-        total_scatters INTEGER NOT NULL DEFAULT 0,
-        total_scatter_hits INTEGER NOT NULL DEFAULT 0,
-        total_free_spins INTEGER NOT NULL DEFAULT 0,
-        total_bonus_triggers INTEGER NOT NULL DEFAULT 0,
-        total_buy_features INTEGER NOT NULL DEFAULT 0,
-        total_buy_cost REAL NOT NULL DEFAULT 0,
-        total_buy_win REAL NOT NULL DEFAULT 0,
         updated_at INTEGER NOT NULL
       );
     `);
-
-    this._ensureColumn('sessions', 'has_buy_feature', 'INTEGER');
-    this._ensureColumn('game_profiles', 'has_buy_feature', 'INTEGER');
-  }
-
-  _ensureColumn(table, column, colType) {
-    const cols = this.db.prepare(`PRAGMA table_info(${table})`).all();
-    if (!cols.some((c) => c.name === column)) {
-      this.db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${colType}`);
-    }
   }
 
   /**
@@ -159,94 +141,64 @@ export class SlotDatabase {
    */
   createSession(session) {
     const now = session.createdAt ?? Date.now();
-    const hasBuyFeatureInt =
-      session.hasBuyFeature === undefined || session.hasBuyFeature === null
-        ? null
-        : session.hasBuyFeature
-          ? 1
-          : 0;
+    const commFreeInt = session.isCommissionFree ? 1 : 0;
 
     this.db.prepare(`
       INSERT INTO sessions (
-        session_id, game_id, game_name, provider,
-        initial_bankroll, current_bankroll, base_bet,
-        theoretical_rtp, theoretical_scatter_prob,
-        stop_loss_pct, stop_win_pct, buy_feature_price, has_buy_feature,
-        status, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        session_id, table_id, table_name, provider, shoe_id,
+        initial_bankroll, current_bankroll, base_bet, is_commission_free,
+        stop_loss_pct, take_profit_pct, status, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE', ?, ?)
     `).run(
       session.sessionId,
-      session.gameId,
-      session.gameName,
+      session.tableId,
+      session.tableName,
       session.provider,
+      session.shoeId,
       session.bankroll,
       session.bankroll,
       session.baseBet,
-      session.theoreticalRtp ?? null,
-      session.theoreticalScatterProb ?? null,
-      session.stopLossPct ?? 0.35,
-      session.stopWinPct ?? null,
-      session.buyFeaturePrice ?? null,
-      hasBuyFeatureInt,
-      'ACTIVE',
+      commFreeInt,
+      session.stopLossPct ?? 0.3,
+      session.takeProfitPct ?? null,
       now,
       now
     );
 
-    // Ensure game profile exists and increment session counter
     this.db.prepare(`
-      INSERT INTO game_profiles (
-        game_id, game_name, provider, theoretical_rtp, theoretical_scatter_prob,
-        has_buy_feature, total_sessions, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, 1, ?)
-      ON CONFLICT(game_id) DO UPDATE SET
-        game_name = COALESCE(excluded.game_name, game_profiles.game_name),
-        provider = COALESCE(excluded.provider, game_profiles.provider),
-        theoretical_rtp = COALESCE(excluded.theoretical_rtp, game_profiles.theoretical_rtp),
-        theoretical_scatter_prob = COALESCE(excluded.theoretical_scatter_prob, game_profiles.theoretical_scatter_prob),
-        has_buy_feature = COALESCE(excluded.has_buy_feature, game_profiles.has_buy_feature),
-        total_sessions = game_profiles.total_sessions + 1,
+      INSERT INTO table_profiles (
+        table_id, table_name, provider, is_commission_free, total_sessions, updated_at
+      ) VALUES (?, ?, ?, ?, 1, ?)
+      ON CONFLICT(table_id) DO UPDATE SET
+        table_name = COALESCE(excluded.table_name, table_profiles.table_name),
+        provider = COALESCE(excluded.provider, table_profiles.provider),
+        is_commission_free = excluded.is_commission_free,
+        total_sessions = table_profiles.total_sessions + 1,
         updated_at = excluded.updated_at
     `).run(
-      session.gameId,
-      session.gameName,
+      session.tableId,
+      session.tableName,
       session.provider,
-      session.theoreticalRtp ?? null,
-      session.theoreticalScatterProb ?? null,
-      hasBuyFeatureInt,
+      commFreeInt,
       now
     );
 
     return this.getSession(session.sessionId);
   }
 
-  /**
-   * @param {string} sessionId
-   */
-  getSession(sessionId) {
-    const row = this.db.prepare('SELECT * FROM sessions WHERE session_id = ?').get(sessionId);
-    if (!row) return null;
-    return this._mapSession(row);
-  }
-
   _mapSession(row) {
     return {
       sessionId: row.session_id,
-      gameId: row.game_id,
-      gameName: row.game_name,
+      tableId: row.table_id,
+      tableName: row.table_name,
       provider: row.provider,
+      shoeId: row.shoe_id,
       initialBankroll: row.initial_bankroll,
       currentBankroll: row.current_bankroll,
       baseBet: row.base_bet,
-      theoreticalRtp: row.theoretical_rtp,
-      theoreticalScatterProb: row.theoretical_scatter_prob,
+      isCommissionFree: Boolean(row.is_commission_free),
       stopLossPct: row.stop_loss_pct,
-      stopWinPct: row.stop_win_pct,
-      buyFeaturePrice: row.buy_feature_price,
-      hasBuyFeature:
-        row.has_buy_feature === null || row.has_buy_feature === undefined
-          ? null
-          : Boolean(row.has_buy_feature),
+      takeProfitPct: row.take_profit_pct,
       status: row.status,
       createdAt: row.created_at,
       updatedAt: row.updated_at
@@ -254,30 +206,37 @@ export class SlotDatabase {
   }
 
   /**
-   * @param {Object} [filter]
-   * @param {string} [filter.gameId]
+   * @param {string} sessionId
    */
-  listSessions(filter = {}) {
-    const rows = filter.gameId
-      ? this.db.prepare('SELECT * FROM sessions WHERE game_id = ? ORDER BY created_at ASC').all(filter.gameId)
-      : this.db.prepare('SELECT * FROM sessions ORDER BY created_at ASC').all();
-
-    return rows.map((row) => this._mapSession(row));
+  getSession(sessionId) {
+    const row = this.db.prepare('SELECT * FROM sessions WHERE session_id = ?').get(sessionId);
+    return row ? this._mapSession(row) : null;
   }
 
   /**
-   * Inserts a validated SpinObservation and atomically updates session bankroll & game profile.
-   * @param {import('../types.js').SpinObservation} obs
+   * @param {Object} [filter]
+   * @param {string} [filter.tableId]
    */
-  insertSpinObservation(obs) {
+  listSessions(filter = {}) {
+    const rows = filter.tableId
+      ? this.db.prepare('SELECT * FROM sessions WHERE table_id = ? ORDER BY created_at ASC').all(filter.tableId)
+      : this.db.prepare('SELECT * FROM sessions ORDER BY created_at ASC').all();
+    return rows.map((r) => this._mapSession(r));
+  }
+
+  /**
+   * Inserts a validated BaccaratHandObservation and updates session bankroll + table profile.
+   * @param {import('../types.js').BaccaratHandObservation} obs
+   */
+  insertHandObservation(obs) {
     const existing = this.db.prepare(
-      'SELECT id FROM spin_observations WHERE session_id = ? AND spin_index = ?'
-    ).get(obs.sessionId, obs.spinIndex);
+      'SELECT id FROM hand_observations WHERE session_id = ? AND hand_index = ?'
+    ).get(obs.sessionId, obs.handIndex);
 
     if (existing) {
       throw new ValidationError(
-        `Spin index ${obs.spinIndex} already exists in session "${obs.sessionId}"`,
-        'spinIndex'
+        `Hand index ${obs.handIndex} already exists in session "${obs.sessionId}"`,
+        'handIndex'
       );
     }
 
@@ -285,83 +244,64 @@ export class SlotDatabase {
     this.db.exec('BEGIN');
     try {
       this.db.prepare(`
-        INSERT INTO spin_observations (
-          spin_id, session_id, game_id, game_name, provider,
-          spin_index, timestamp, bet_amount, win_amount,
-          balance_before, balance_after, reel_grid_json, symbols_detected_json,
-          scatter_count, wild_count, bonus_count, free_spin_count,
-          is_free_spin, buy_feature_cost, is_buy_feature,
-          recognition_confidence, source
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO hand_observations (
+          hand_id, session_id, table_id, table_name, shoe_id,
+          hand_index, timestamp, outcome, bet_side, bet_amount, win_amount,
+          balance_before, balance_after, is_commission_free,
+          side_events_json, cards_observed_json, recognition_confidence, source
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `).run(
-        obs.spinId,
+        obs.handId,
         obs.sessionId,
-        obs.gameId,
-        obs.gameName,
-        obs.provider,
-        obs.spinIndex,
+        obs.tableId,
+        obs.tableName,
+        obs.shoeId,
+        obs.handIndex,
         obs.timestamp,
+        obs.outcome,
+        obs.betSide,
         obs.betAmount,
         obs.winAmount,
         obs.balanceBefore,
         obs.balanceAfter,
-        JSON.stringify(obs.reelGrid ?? []),
-        JSON.stringify(obs.symbolsDetected ?? {}),
-        obs.scatterCount,
-        obs.wildCount,
-        obs.bonusCount,
-        obs.freeSpinCount,
-        obs.isFreeSpin ? 1 : 0,
-        obs.buyFeatureCost,
-        obs.isBuyFeature ? 1 : 0,
+        obs.isCommissionFree ? 1 : 0,
+        JSON.stringify(obs.sideEvents ?? {}),
+        JSON.stringify(obs.cardsObserved ?? []),
         obs.recognitionConfidence,
         obs.source
       );
 
       this.db.prepare(`
-        UPDATE sessions SET current_bankroll = ?, updated_at = ? WHERE session_id = ?
-      `).run(obs.balanceAfter, now, obs.sessionId);
+        UPDATE sessions SET current_bankroll = ?, shoe_id = ?, updated_at = ? WHERE session_id = ?
+      `).run(obs.balanceAfter, obs.shoeId, now, obs.sessionId);
 
-      const scatterHit = obs.scatterCount > 0 ? 1 : 0;
-      const fsTrigger = obs.freeSpinCount > 0 && !obs.isFreeSpin ? 1 : 0;
-      const bonusTrig = obs.bonusCount > 0 || obs.isBuyFeature ? 1 : 0;
-      const buyCount = obs.isBuyFeature ? 1 : 0;
-      const buyCost = obs.isBuyFeature ? (obs.buyFeatureCost || obs.betAmount) : 0;
-      const buyWin = obs.isBuyFeature ? obs.winAmount : 0;
+      const bInc = obs.outcome === 'B' ? 1 : 0;
+      const pInc = obs.outcome === 'P' ? 1 : 0;
+      const tInc = obs.outcome === 'T' ? 1 : 0;
 
       this.db.prepare(`
-        INSERT INTO game_profiles (
-          game_id, game_name, provider,
-          total_sessions, total_spins, total_bet, total_win,
-          total_scatters, total_scatter_hits, total_free_spins,
-          total_bonus_triggers, total_buy_features, total_buy_cost, total_buy_win,
-          updated_at
-        ) VALUES (?, ?, ?, 0, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        ON CONFLICT(game_id) DO UPDATE SET
-          total_spins = game_profiles.total_spins + 1,
-          total_bet = game_profiles.total_bet + excluded.total_bet,
-          total_win = game_profiles.total_win + excluded.total_win,
-          total_scatters = game_profiles.total_scatters + excluded.total_scatters,
-          total_scatter_hits = game_profiles.total_scatter_hits + excluded.total_scatter_hits,
-          total_free_spins = game_profiles.total_free_spins + excluded.total_free_spins,
-          total_bonus_triggers = game_profiles.total_bonus_triggers + excluded.total_bonus_triggers,
-          total_buy_features = game_profiles.total_buy_features + excluded.total_buy_features,
-          total_buy_cost = game_profiles.total_buy_cost + excluded.total_buy_cost,
-          total_buy_win = game_profiles.total_buy_win + excluded.total_buy_win,
+        INSERT INTO table_profiles (
+          table_id, table_name, provider, is_commission_free,
+          total_sessions, total_hands, total_banker, total_player, total_tie,
+          total_bet, total_win, updated_at
+        ) VALUES (?, ?, 'unknown', ?, 0, 1, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(table_id) DO UPDATE SET
+          total_hands = table_profiles.total_hands + 1,
+          total_banker = table_profiles.total_banker + excluded.total_banker,
+          total_player = table_profiles.total_player + excluded.total_player,
+          total_tie = table_profiles.total_tie + excluded.total_tie,
+          total_bet = table_profiles.total_bet + excluded.total_bet,
+          total_win = table_profiles.total_win + excluded.total_win,
           updated_at = excluded.updated_at
       `).run(
-        obs.gameId,
-        obs.gameName,
-        obs.provider,
+        obs.tableId,
+        obs.tableName,
+        obs.isCommissionFree ? 1 : 0,
+        bInc,
+        pInc,
+        tInc,
         obs.betAmount,
         obs.winAmount,
-        obs.scatterCount,
-        scatterHit,
-        fsTrigger,
-        bonusTrig,
-        buyCount,
-        buyCost,
-        buyWin,
         now
       );
 
@@ -374,103 +314,101 @@ export class SlotDatabase {
 
   /**
    * @param {string} sessionId
-   * @returns {Array<import('../types.js').SpinObservation>}
+   * @returns {Array<import('../types.js').BaccaratHandObservation>}
    */
-  getSessionSpins(sessionId) {
+  getSessionHands(sessionId) {
     const rows = this.db.prepare(
-      'SELECT * FROM spin_observations WHERE session_id = ? ORDER BY spin_index ASC'
+      'SELECT * FROM hand_observations WHERE session_id = ? ORDER BY hand_index ASC'
     ).all(sessionId);
 
     return rows.map((row) => ({
-      spinId: row.spin_id,
+      handId: row.hand_id,
       sessionId: row.session_id,
-      gameId: row.game_id,
-      gameName: row.game_name,
-      provider: row.provider,
-      spinIndex: row.spin_index,
+      tableId: row.table_id,
+      tableName: row.table_name,
+      shoeId: row.shoe_id,
+      handIndex: row.hand_index,
       timestamp: row.timestamp,
+      outcome: row.outcome,
+      betSide: row.bet_side,
       betAmount: row.bet_amount,
       winAmount: row.win_amount,
       balanceBefore: row.balance_before,
       balanceAfter: row.balance_after,
-      reelGrid: JSON.parse(row.reel_grid_json),
-      symbolsDetected: JSON.parse(row.symbols_detected_json),
-      scatterCount: row.scatter_count,
-      wildCount: row.wild_count,
-      bonusCount: row.bonus_count,
-      freeSpinCount: row.free_spin_count,
-      isFreeSpin: Boolean(row.is_free_spin),
-      buyFeatureCost: row.buy_feature_cost,
-      isBuyFeature: Boolean(row.is_buy_feature),
+      isCommissionFree: Boolean(row.is_commission_free),
+      sideEvents: JSON.parse(row.side_events_json),
+      cardsObserved: JSON.parse(row.cards_observed_json),
       recognitionConfidence: row.recognition_confidence,
       source: row.source
     }));
   }
 
   /**
-   * Returns max observed spin_index for a session, or -1 if no spins yet.
    * @param {string} sessionId
    * @returns {number}
    */
-  getMaxSpinIndex(sessionId) {
+  getMaxHandIndex(sessionId) {
     const row = this.db.prepare(
-      'SELECT MAX(spin_index) AS max_idx FROM spin_observations WHERE session_id = ?'
+      'SELECT MAX(hand_index) AS max_idx FROM hand_observations WHERE session_id = ?'
     ).get(sessionId);
     return row && row.max_idx !== null && row.max_idx !== undefined ? Number(row.max_idx) : -1;
   }
 
   /**
-   * Checks whether a spin observation already exists for (sessionId, spinIndex).
    * @param {string} sessionId
-   * @param {number} spinIndex
+   * @param {number} handIndex
    * @returns {boolean}
    */
-  hasSpinOutcome(sessionId, spinIndex) {
+  hasHandOutcome(sessionId, handIndex) {
     const row = this.db.prepare(
-      'SELECT 1 AS found FROM spin_observations WHERE session_id = ? AND spin_index = ?'
-    ).get(sessionId, spinIndex);
+      'SELECT 1 AS found FROM hand_observations WHERE session_id = ? AND hand_index = ?'
+    ).get(sessionId, handIndex);
     return Boolean(row);
   }
 
   /**
-   * Returns historical session summaries strictly isolated to `gameId`.
-   * @param {string} gameId
+   * Returns session summaries strictly isolated to `tableId`.
+   * @param {string} tableId
    */
-  getSessionSummariesByGame(gameId) {
+  getSessionSummariesByTable(tableId) {
     const rows = this.db.prepare(`
       SELECT
         s.session_id,
-        s.game_id,
-        s.game_name,
+        s.table_id,
+        s.table_name,
         s.provider,
+        s.shoe_id,
         s.initial_bankroll,
         s.current_bankroll,
         s.created_at,
-        COUNT(o.id) AS total_spins,
-        COALESCE(SUM(o.bet_amount), 0) AS total_bet,
-        COALESCE(SUM(o.win_amount), 0) AS total_win,
-        COALESCE(SUM(CASE WHEN o.scatter_count > 0 THEN 1 ELSE 0 END), 0) AS total_scatter_hits
+        COUNT(h.id) AS total_hands,
+        COALESCE(SUM(CASE WHEN h.outcome = 'B' THEN 1 ELSE 0 END), 0) AS total_banker,
+        COALESCE(SUM(CASE WHEN h.outcome = 'P' THEN 1 ELSE 0 END), 0) AS total_player,
+        COALESCE(SUM(CASE WHEN h.outcome = 'T' THEN 1 ELSE 0 END), 0) AS total_tie,
+        COALESCE(SUM(h.bet_amount), 0) AS total_bet,
+        COALESCE(SUM(h.win_amount), 0) AS total_win
       FROM sessions s
-      LEFT JOIN spin_observations o ON s.session_id = o.session_id
-      WHERE s.game_id = ?
+      LEFT JOIN hand_observations h ON s.session_id = h.session_id
+      WHERE s.table_id = ?
       GROUP BY s.session_id
       ORDER BY s.created_at ASC
-    `).all(gameId);
+    `).all(tableId);
 
     return rows.map((r) => ({
       sessionId: r.session_id,
-      gameId: r.game_id,
-      gameName: r.game_name,
+      tableId: r.table_id,
+      tableName: r.table_name,
       provider: r.provider,
+      shoeId: r.shoe_id,
       startBalance: r.initial_bankroll,
       endBalance: r.current_bankroll,
       createdAt: r.created_at,
-      totalSpins: Number(r.total_spins),
+      totalHands: Number(r.total_hands),
+      totalBanker: Number(r.total_banker),
+      totalPlayer: Number(r.total_player),
+      totalTie: Number(r.total_tie),
       totalBet: Number(r.total_bet),
-      totalWin: Number(r.total_win),
-      totalScatterHits: Number(r.total_scatter_hits),
-      observedRtp: r.total_bet > 0 ? Number(r.total_win) / Number(r.total_bet) : 0,
-      scatterHitRate: r.total_spins > 0 ? Number(r.total_scatter_hits) / Number(r.total_spins) : 0
+      totalWin: Number(r.total_win)
     }));
   }
 
@@ -480,21 +418,23 @@ export class SlotDatabase {
   insertPrediction(pred) {
     this.db.prepare(`
       INSERT INTO predictions (
-        prediction_id, session_id, game_id, target_spin_index, created_at,
-        predicted_scatter_prob, predicted_win_prob, predicted_expected_rtp,
-        recommended_status, current_bet, suggested_bet, confidence, data_adequacy,
-        basis_json, status
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING')
+        prediction_id, session_id, table_id, shoe_id, target_hand_index, created_at,
+        predicted_banker_prob, predicted_player_prob, predicted_tie_prob,
+        recommended_status, recommended_side, current_bet, suggested_bet,
+        confidence, data_adequacy, basis_json, status
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING')
     `).run(
       pred.predictionId,
       pred.sessionId,
-      pred.gameId,
-      pred.targetSpinIndex,
+      pred.tableId,
+      pred.shoeId,
+      pred.targetHandIndex,
       pred.createdAt,
-      pred.predictedScatterProb,
-      pred.predictedWinProb,
-      pred.predictedExpectedRtp ?? null,
+      pred.predictedBankerProb,
+      pred.predictedPlayerProb,
+      pred.predictedTieProb,
       pred.recommendedStatus,
+      pred.recommendedSide ?? null,
       pred.currentBet,
       pred.suggestedBet,
       pred.confidence,
@@ -513,13 +453,15 @@ export class SlotDatabase {
     return {
       predictionId: row.prediction_id,
       sessionId: row.session_id,
-      gameId: row.game_id,
-      targetSpinIndex: row.target_spin_index,
+      tableId: row.table_id,
+      shoeId: row.shoe_id,
+      targetHandIndex: row.target_hand_index,
       createdAt: row.created_at,
-      predictedScatterProb: row.predicted_scatter_prob,
-      predictedWinProb: row.predicted_win_prob,
-      predictedExpectedRtp: row.predicted_expected_rtp,
+      predictedBankerProb: row.predicted_banker_prob,
+      predictedPlayerProb: row.predicted_player_prob,
+      predictedTieProb: row.predicted_tie_prob,
       recommendedStatus: row.recommended_status,
+      recommendedSide: row.recommended_side,
       currentBet: row.current_bet,
       suggestedBet: row.suggested_bet,
       confidence: row.confidence,
@@ -531,14 +473,14 @@ export class SlotDatabase {
 
   /**
    * @param {string} sessionId
-   * @param {number} spinIndex
+   * @param {number} handIndex
    */
-  getPendingPredictionsForSpin(sessionId, spinIndex) {
+  getPendingPredictionsForHand(sessionId, handIndex) {
     const rows = this.db.prepare(`
       SELECT prediction_id FROM predictions
-      WHERE session_id = ? AND target_spin_index = ? AND status = 'PENDING'
+      WHERE session_id = ? AND target_hand_index = ? AND status = 'PENDING'
       ORDER BY created_at ASC
-    `).all(sessionId, spinIndex);
+    `).all(sessionId, handIndex);
     return rows.map((r) => this.getPrediction(r.prediction_id));
   }
 
@@ -550,24 +492,25 @@ export class SlotDatabase {
     try {
       this.db.prepare(`
         INSERT INTO prediction_outcomes (
-          prediction_id, session_id, game_id, target_spin_index, evaluated_at,
-          actual_scatter_hit, actual_win_hit, actual_win_amount, actual_bet_amount,
-          actual_rtp, brier_scatter, brier_win, calibration_abs_error,
+          prediction_id, session_id, table_id, shoe_id, target_hand_index, evaluated_at,
+          actual_outcome, actual_bet_side, actual_bet_amount, actual_win_amount,
+          brier_multi_class, brier_banker, brier_player, calibration_abs_error,
           within_expected_risk, outcome_json
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `).run(
         outcome.predictionId,
         outcome.sessionId,
-        outcome.gameId,
-        outcome.targetSpinIndex,
+        outcome.tableId,
+        outcome.shoeId,
+        outcome.targetHandIndex,
         outcome.evaluatedAt,
-        outcome.actualScatterHit ? 1 : 0,
-        outcome.actualWinHit ? 1 : 0,
-        outcome.actualWinAmount,
+        outcome.actualOutcome,
+        outcome.actualBetSide ?? null,
         outcome.actualBetAmount,
-        outcome.actualRtp,
-        outcome.brierScatter,
-        outcome.brierWin,
+        outcome.actualWinAmount,
+        outcome.brierMultiClass,
+        outcome.brierBanker,
+        outcome.brierPlayer,
         outcome.calibrationAbsError,
         outcome.withinExpectedRisk ? 1 : 0,
         JSON.stringify(outcome)
@@ -585,115 +528,109 @@ export class SlotDatabase {
   }
 
   /**
-   * Returns all evaluated prediction-outcome pairs strictly for `gameId`.
-   * @param {string} gameId
+   * Strictly isolated to `tableId` (and optionally `shoeId`).
+   * @param {string} tableId
+   * @param {string|null} [shoeId=null]
    */
-  getEvaluatedOutcomesByGame(gameId) {
-    const rows = this.db.prepare(`
-      SELECT
-        o.*,
-        p.predicted_scatter_prob,
-        p.predicted_win_prob,
-        p.recommended_status,
-        p.confidence
-      FROM prediction_outcomes o
-      JOIN predictions p ON p.prediction_id = o.prediction_id
-      WHERE o.game_id = ?
-      ORDER BY o.evaluated_at ASC
-    `).all(gameId);
+  getEvaluatedOutcomesByTable(tableId, shoeId = null) {
+    const rows = shoeId
+      ? this.db.prepare(`
+          SELECT o.*, p.predicted_banker_prob, p.predicted_player_prob, p.predicted_tie_prob,
+                 p.recommended_status, p.recommended_side, p.confidence
+          FROM prediction_outcomes o
+          JOIN predictions p ON p.prediction_id = o.prediction_id
+          WHERE o.table_id = ? AND o.shoe_id = ?
+          ORDER BY o.evaluated_at ASC
+        `).all(tableId, shoeId)
+      : this.db.prepare(`
+          SELECT o.*, p.predicted_banker_prob, p.predicted_player_prob, p.predicted_tie_prob,
+                 p.recommended_status, p.recommended_side, p.confidence
+          FROM prediction_outcomes o
+          JOIN predictions p ON p.prediction_id = o.prediction_id
+          WHERE o.table_id = ?
+          ORDER BY o.evaluated_at ASC
+        `).all(tableId);
 
     return rows.map((r) => ({
       predictionId: r.prediction_id,
       sessionId: r.session_id,
-      gameId: r.game_id,
-      targetSpinIndex: r.target_spin_index,
+      tableId: r.table_id,
+      shoeId: r.shoe_id,
+      targetHandIndex: r.target_hand_index,
       evaluatedAt: r.evaluated_at,
-      predictedScatterProb: r.predicted_scatter_prob,
-      predictedWinProb: r.predicted_win_prob,
+      predictedBankerProb: r.predicted_banker_prob,
+      predictedPlayerProb: r.predicted_player_prob,
+      predictedTieProb: r.predicted_tie_prob,
       recommendedStatus: r.recommended_status,
+      recommendedSide: r.recommended_side,
       confidence: r.confidence,
-      actualScatterHit: Boolean(r.actual_scatter_hit),
-      actualWinHit: Boolean(r.actual_win_hit),
-      actualWinAmount: r.actual_win_amount,
+      actualOutcome: r.actual_outcome,
+      actualBetSide: r.actual_bet_side,
       actualBetAmount: r.actual_bet_amount,
-      actualRtp: r.actual_rtp,
-      brierScatter: r.brier_scatter,
-      brierWin: r.brier_win,
+      actualWinAmount: r.actual_win_amount,
+      brierMultiClass: r.brier_multi_class,
+      brierBanker: r.brier_banker,
+      brierPlayer: r.brier_player,
       calibrationAbsError: r.calibration_abs_error,
       withinExpectedRisk: Boolean(r.within_expected_risk)
     }));
   }
 
   /**
-   * @param {string} gameId
+   * @param {string} tableId
    */
-  getGameProfile(gameId) {
-    const row = this.db.prepare('SELECT * FROM game_profiles WHERE game_id = ?').get(gameId);
-    if (!row) return null;
-    return this._mapGameProfile(row);
+  getTableProfile(tableId) {
+    const row = this.db.prepare('SELECT * FROM table_profiles WHERE table_id = ?').get(tableId);
+    return row ? this._mapTableProfile(row) : null;
   }
 
-  listGameProfiles() {
-    const rows = this.db.prepare('SELECT * FROM game_profiles ORDER BY updated_at DESC').all();
-    return rows.map((r) => this._mapGameProfile(r));
+  listTableProfiles() {
+    const rows = this.db.prepare('SELECT * FROM table_profiles ORDER BY updated_at DESC').all();
+    return rows.map((r) => this._mapTableProfile(r));
   }
 
-  _mapGameProfile(row) {
-    const totalBet = Number(row.total_bet);
-    const totalWin = Number(row.total_win);
-    const totalSpins = Number(row.total_spins);
-    const totalBuyCost = Number(row.total_buy_cost);
-    const totalBuyWin = Number(row.total_buy_win);
+  _mapTableProfile(row) {
+    const totalHands = Number(row.total_hands);
     return {
-      gameId: row.game_id,
-      gameName: row.game_name,
+      tableId: row.table_id,
+      tableName: row.table_name,
       provider: row.provider,
-      theoreticalRtp: row.theoretical_rtp,
-      theoreticalScatterProb: row.theoretical_scatter_prob,
-      hasBuyFeature:
-        row.has_buy_feature === null || row.has_buy_feature === undefined
-          ? null
-          : Boolean(row.has_buy_feature),
+      isCommissionFree: Boolean(row.is_commission_free),
       totalSessions: Number(row.total_sessions),
-      totalSpins,
-      totalBet,
-      totalWin,
-      observedRtp: totalBet > 0 ? totalWin / totalBet : null,
-      totalScatters: Number(row.total_scatters),
-      totalScatterHits: Number(row.total_scatter_hits),
-      observedScatterHitRate: totalSpins > 0 ? Number(row.total_scatter_hits) / totalSpins : null,
-      totalFreeSpins: Number(row.total_free_spins),
-      totalBonusTriggers: Number(row.total_bonus_triggers),
-      totalBuyFeatures: Number(row.total_buy_features),
-      totalBuyCost,
-      totalBuyWin,
-      observedBuyFeatureRoi: totalBuyCost > 0 ? (totalBuyWin - totalBuyCost) / totalBuyCost : null,
+      totalHands,
+      totalBanker: Number(row.total_banker),
+      totalPlayer: Number(row.total_player),
+      totalTie: Number(row.total_tie),
+      bankerRate: totalHands > 0 ? Number(row.total_banker) / totalHands : null,
+      playerRate: totalHands > 0 ? Number(row.total_player) / totalHands : null,
+      tieRate: totalHands > 0 ? Number(row.total_tie) / totalHands : null,
+      totalBet: Number(row.total_bet),
+      totalWin: Number(row.total_win),
       updatedAt: Number(row.updated_at)
     };
   }
 
   /**
-   * Exports all spins of a session to an atomic JSONL file.
+   * Exports all hands of a session to an atomic JSONL file.
    * @param {string} sessionId
    * @param {string} filePath
    */
   exportSessionToJsonl(sessionId, filePath) {
-    const spins = this.getSessionSpins(sessionId);
+    const hands = this.getSessionHands(sessionId);
     const abs = path.resolve(filePath);
     fs.mkdirSync(path.dirname(abs), { recursive: true });
     const tmp = `${abs}.tmp`;
-    const content = spins.map((s) => JSON.stringify(s)).join('\n') + (spins.length ? '\n' : '');
+    const content = hands.map((h) => JSON.stringify(h)).join('\n') + (hands.length ? '\n' : '');
     fs.writeFileSync(tmp, content, 'utf8');
     fs.renameSync(tmp, abs);
-    return { filePath: abs, count: spins.length };
+    return { filePath: abs, count: hands.length };
   }
 
   /**
-   * Parses spins from a JSONL file without writing directly to DB.
    * @param {string} filePath
    * @returns {Array<Object>}
    */
-  static readSpinsFromJsonl(filePath) {
+  static readHandsFromJsonl(filePath) {
     const raw = fs.readFileSync(path.resolve(filePath), 'utf8');
     return raw
       .split(/\r?\n/)
@@ -703,6 +640,13 @@ export class SlotDatabase {
   }
 
   close() {
+    try {
+      if (this.dbPath !== ':memory:') {
+        this.db.exec('PRAGMA wal_checkpoint(TRUNCATE);');
+      }
+    } catch {
+      // ignore if already closed
+    }
     this.db.close();
   }
 }

@@ -1,89 +1,91 @@
-# Slot-Intel Out-of-Sample Backtest & Validation Report
+# Baccarat-Intel Out-of-Sample 8-Deck Backtest & Validation Report
 
-- **Generated At**: 2026-11-27T08:17:34.933Z
-- **Mode**: observation-only (strict out-of-sample, zero lookahead)
+- **Generated At**: 2026-11-28T08:37:53.952Z
+- **Mode**: 8-deck Punto Banco out-of-sample (zero lookahead, pre-outcome prediction invariant)
 - **Pre-Outcome Logging Invariant Verified**: true
-- **Train/Eval Strict Disjoint Split Verified**: true
-- **Strict Game Isolation Verified**: true
-- **Total Calibration Spins (Training)**: 1080
-- **Total Held-Out Evaluation Spins**: 2231
-- **Total Predictions Logged Before Spin Reveal**: 2231
+- **Train/Eval Disjoint Shoes Verified**: true
+- **Strict Table Isolation Verified**: true
+- **Tie Never Recommended Verified**: true
+- **Total Calibration Hands (Training Shoes)**: 733
+- **Total Held-Out Evaluation Hands**: 1964
+- **Total Pre-Outcome Predictions Reconciled**: 1964
 
-## 1. Aggregate Prediction & Calibration Metrics (Held-Out Unseen Sessions)
+## 1. Aggregate Prediction & Calibration Metrics (Held-Out Unseen Shoes)
 
 | Metric | Observed Value | Notes |
 |---|---:|---|
-| Spin Win-Direction Accuracy | 64.28% | Cannot beat RNG randomness on i.i.d. spin outcomes |
-| Scatter Trigger Prediction Brier Score | 0.1675 | Lower is better calibrated (0 = perfect, 0.25 = uninformative 50/50) |
-| Hit Probability Brier Score | 0.2304 | Calibration of predicted win probability vs actual hits |
-| Probability Calibration Error (MAE) | 0.51% | Mean absolute error between predicted & observed frequencies |
-| Scatter "Sắp Nổ" Hypothesis Rejection Rate | 100.00% | Correctly rejects gambler's fallacy when no statistical anomaly exists |
+| Non-Tie Side Accuracy | 52.28% | Baseline Banker vs Player (~50.68% theoretical) |
+| All-Hand Side Accuracy (incl. Tie) | 47.35% | Includes ~9.5% Tie pushes |
+| Multi-Class Brier Score (B/P/T) | 0.5808 | Lower is better calibrated |
+| Banker Brier Score | 0.2497 | Binary Banker outcome calibration |
+| Probability Calibration Error (MAE) | 0.97% | Predicted vs observed B/P frequency MAE |
+| Roadmap Pattern Fallacy Rejection Rate | 100.00% | Rejects guaranteed "theo bệt / bẻ cầu" determinism |
 
-## 2. Bankroll & Risk Performance vs Baselines (Paired Unseen Sessions)
+## 2. Paired Strategy Comparison Across Identical Unseen 8-Deck Shoes
 
-| Strategy | Avg Final Bankroll | Median Final Bankroll | Avg Return (%) | Avg Max Drawdown (%) | Ruin Rate (%) |
-|---|---:|---:|---:|---:|---:|
-| AI Risk-Managed | 1567.04 | 1047.38 | -5.04% | 61.14% | 0.00% |
-| Flat Bet | 1222.72 | 1255.64 | -28.09% | 64.35% | 0.00% |
-| Naive Martingale | 7085.96 | 0.00 | 340.40% | 96.89% | 86.67% |
-| Random Strategy | 696.05 | 0.00 | -57.01% | 89.48% | 66.67% |
+| Strategy | Non-Tie Acc (%) | Observed EV (%) | Avg Final | Median Final | Avg Return (%) | Avg MaxDD (%) | Ruin Rate (%) |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| AI Risk-Managed Banker/EV | 47.53% | 4.37% | 10249.08 | 10145.00 | 2.49% | 5.80% | 0.00% |
+| Follow Big Road Streak (Theo bệt) | 48.26% | -4.52% | 9630.00 | 9505.00 | -3.70% | 11.31% | 0.00% |
+| Fade Streak (Bẻ cầu) | 52.03% | 1.72% | 10140.63 | 10247.50 | 1.41% | 8.38% | 0.00% |
+| Alternating 1-1 (Nhảy 1-1) | 51.54% | 1.46% | 10119.38 | 10372.50 | 1.19% | 8.90% | 0.00% |
+| Naive Martingale | 48.75% | 1.80% | 10446.19 | 13500.00 | 4.46% | 47.95% | 16.67% |
+| Tie / Side-Bet Chaser | 9.42% | -15.22% | 8754.17 | 8550.00 | -12.46% | 31.21% | 0.00% |
+| Random Strategy | 49.57% | -3.71% | 9294.17 | 9138.75 | -7.06% | 26.21% | 0.00% |
 
-## 3. Per-Game Out-of-Sample Breakdown (Strictly Isolated by Game ID)
+## 3. Per-Table Out-of-Sample Breakdown
 
-### Mahjong Ways 2 (`PG-Mahjong` — PG Soft)
+### Baccarat C07 (8-Deck Standard) (`Baccarat-C07` — 5% Banker Commission)
 
-- **Theoretical RTP**: 96.95%
-- **Calibration Spins / Sessions**: 360 spins across 3 sessions
-- **Held-Out Evaluation Spins / Sessions**: 731 spins across 5 sessions
-- **Observed Evaluation RTP**: 56.71%
-- **Scatter Observed Freq vs Predicted Avg**: 19.02% vs 19.94%
-- **Scatter Brier Score**: 0.1551 | **Calibration MAE**: 0.48%
-- **"Sắp Nổ" Fallacy Rejection Rate**: 100.00%
+- **Calibration / Evaluation Hands**: 245 cal / 651 eval (8 unseen shoes)
+- **Observed B / P / T**: 47.93% / 43.47% / 8.60%
+- **Non-Tie Side Accuracy**: 54.96% | **Multi-Class Brier**: 0.5749 | **Calibration MAE**: 1.13%
 
-| Strategy | Avg Final Bankroll | Median Final Bankroll | Avg Return (%) | Avg Max Drawdown (%) | Ruin Rate (%) |
-|---|---:|---:|---:|---:|---:|
-| AI Risk-Managed | 758.63 | 736.20 | -49.42% | 62.01% | 0.00% |
-| Flat Bet | 434.20 | 227.59 | -71.05% | 85.03% | 0.00% |
-| Naive Martingale | 0.00 | 0.00 | -100.00% | 100.00% | 100.00% |
-| Random Strategy | 290.77 | 0.00 | -80.62% | 93.65% | 80.00% |
+| Strategy | Non-Tie Acc (%) | Observed EV (%) | Avg Final | Median Final | Avg MaxDD (%) | Ruin Rate (%) |
+|---|---:|---:|---:|---:|---:|---:|
+| AI Risk-Managed Banker/EV | 50.59% | 6.21% | 10402.13 | 10431.50 | 5.53% | 0.00% |
+| Follow Big Road Streak (Theo bệt) | 49.19% | -2.94% | 9760.63 | 9795.00 | 10.50% | 0.00% |
+| Fade Streak (Bẻ cầu) | 50.65% | -0.38% | 9969.38 | 10007.50 | 8.38% | 0.00% |
+| Alternating 1-1 (Nhảy 1-1) | 50.83% | 0.51% | 10041.88 | 10107.50 | 9.35% | 0.00% |
+| Naive Martingale | 48.30% | 1.96% | 10432.88 | 13377.50 | 47.24% | 25.00% |
+| Tie / Side-Bet Chaser | 8.63% | -22.58% | 8162.50 | 7800.00 | 37.28% | 0.00% |
+| Random Strategy | 50.71% | 3.28% | 10612.50 | 10581.25 | 18.91% | 0.00% |
 
-### Super Ace (`JILI-SuperAce` — JILI)
+### Speed Baccarat A (8-Deck) (`Speed-Baccarat-A` — 5% Banker Commission)
 
-- **Theoretical RTP**: 97.00%
-- **Calibration Spins / Sessions**: 360 spins across 3 sessions
-- **Held-Out Evaluation Spins / Sessions**: 750 spins across 5 sessions
-- **Observed Evaluation RTP**: 100.21%
-- **Scatter Observed Freq vs Predicted Avg**: 21.73% vs 22.77%
-- **Scatter Brier Score**: 0.1717 | **Calibration MAE**: 0.56%
-- **"Sắp Nổ" Fallacy Rejection Rate**: 100.00%
+- **Calibration / Evaluation Hands**: 240 cal / 656 eval (8 unseen shoes)
+- **Observed B / P / T**: 47.56% / 42.38% / 10.06%
+- **Non-Tie Side Accuracy**: 48.81% | **Multi-Class Brier**: 0.5850 | **Calibration MAE**: 1.03%
 
-| Strategy | Avg Final Bankroll | Median Final Bankroll | Avg Return (%) | Avg Max Drawdown (%) | Ruin Rate (%) |
-|---|---:|---:|---:|---:|---:|
-| AI Risk-Managed | 2230.78 | 1872.16 | 48.72% | 54.01% | 0.00% |
-| Flat Bet | 1504.79 | 1479.61 | 0.32% | 44.68% | 0.00% |
-| Naive Martingale | 15499.14 | 0.00 | 933.28% | 91.27% | 80.00% |
-| Random Strategy | 1182.59 | 572.85 | -21.16% | 80.33% | 40.00% |
+| Strategy | Non-Tie Acc (%) | Observed EV (%) | Avg Final | Median Final | Avg MaxDD (%) | Ruin Rate (%) |
+|---|---:|---:|---:|---:|---:|---:|
+| AI Risk-Managed Banker/EV | 38.07% | -0.42% | 9982.63 | 9635.00 | 6.39% | 0.00% |
+| Follow Big Road Streak (Theo bệt) | 49.29% | -2.46% | 9798.13 | 9755.00 | 11.20% | 0.00% |
+| Fade Streak (Bẻ cầu) | 53.82% | 4.91% | 10402.50 | 10455.00 | 7.99% | 0.00% |
+| Alternating 1-1 (Nhảy 1-1) | 51.09% | 0.66% | 10053.75 | 10002.50 | 9.52% | 0.00% |
+| Naive Martingale | 45.85% | -9.48% | 7799.44 | 8507.88 | 58.60% | 25.00% |
+| Tie / Side-Bet Chaser | 10.05% | -9.45% | 9225.00 | 9000.00 | 27.31% | 0.00% |
+| Random Strategy | 49.03% | -9.12% | 8254.38 | 8808.75 | 31.34% | 0.00% |
 
-### Gates of Olympus (`PP-Gates` — Pragmatic Play)
+### Super 6 No-Commission Baccarat (`Super6-Baccarat-S1` — Super 6 No-Commission)
 
-- **Theoretical RTP**: 96.50%
-- **Calibration Spins / Sessions**: 360 spins across 3 sessions
-- **Held-Out Evaluation Spins / Sessions**: 750 spins across 5 sessions
-- **Observed Evaluation RTP**: 91.76%
-- **Scatter Observed Freq vs Predicted Avg**: 22.53% vs 22.04%
-- **Scatter Brier Score**: 0.1753 | **Calibration MAE**: 0.99%
-- **"Sắp Nổ" Fallacy Rejection Rate**: 100.00%
+- **Calibration / Evaluation Hands**: 248 cal / 657 eval (8 unseen shoes)
+- **Observed B / P / T**: 47.18% / 43.23% / 9.59%
+- **Non-Tie Side Accuracy**: 53.03% | **Multi-Class Brier**: 0.5824 | **Calibration MAE**: 0.73%
 
-| Strategy | Avg Final Bankroll | Median Final Bankroll | Avg Return (%) | Avg Max Drawdown (%) | Ruin Rate (%) |
-|---|---:|---:|---:|---:|---:|
-| AI Risk-Managed | 1711.72 | 1107.51 | -14.41% | 67.40% | 0.00% |
-| Flat Bet | 1729.18 | 1255.71 | -13.54% | 63.33% | 0.00% |
-| Naive Martingale | 5758.73 | 0.00 | 187.94% | 99.40% | 80.00% |
-| Random Strategy | 614.79 | 0.00 | -69.26% | 94.46% | 80.00% |
+| Strategy | Non-Tie Acc (%) | Observed EV (%) | Avg Final | Median Final | Avg MaxDD (%) | Ruin Rate (%) |
+|---|---:|---:|---:|---:|---:|---:|
+| AI Risk-Managed Banker/EV | 53.92% | 5.64% | 10362.50 | 10145.00 | 5.46% | 0.00% |
+| Follow Big Road Streak (Theo bệt) | 46.30% | -8.14% | 9331.25 | 9400.00 | 12.21% | 0.00% |
+| Fade Streak (Bẻ cầu) | 51.62% | 0.61% | 10050.00 | 10175.00 | 8.77% | 0.00% |
+| Alternating 1-1 (Nhảy 1-1) | 52.71% | 3.20% | 10262.50 | 10375.00 | 7.81% | 0.00% |
+| Naive Martingale | 52.11% | 10.72% | 13106.25 | 13625.00 | 38.00% | 0.00% |
+| Tie / Side-Bet Chaser | 9.60% | -13.70% | 8875.00 | 8450.00 | 29.03% | 0.00% |
+| Random Strategy | 48.98% | -5.11% | 9015.63 | 8300.00 | 28.39% | 0.00% |
 
-## 4. Scientific Conclusions & Honest RNG Limitations
+## 4. Scientific Conclusions & Honest Baccarat Limitations
 
-- RNG unpredictability confirmed: Out-of-sample spin win-direction accuracy is 64.28% with hit Brier score 0.2304, confirming that past slot spins do not allow deterministic prediction of future independent RNG outcomes.
-- Probability calibration: Mean calibration error (MAE) between predicted and observed event frequencies is 0.51% (Scatter predicted 21.60% vs observed 21.11%, Brier=0.1675).
-- Risk & drawdown comparison: AI Risk-Managed achieved avg max drawdown 61.14%, median final 1047.38, and ruin rate 0.00%, compared to Naive Martingale (drawdown 96.89%, median final 0.00, ruin 86.67%), Random Strategy (drawdown 89.48%, median final 0.00, ruin 66.67%), and Flat Bet (drawdown 64.35%, median final 1255.64, ruin 0.00%).
-- Expected RTP negative drift remains across all strategies because slot house edge (~3-3.5%) cannot be overcome by bet sizing; the AI system's verifiable value is variance/drawdown containment and Gambler's Fallacy rejection rather than beating RNG.
+- No roadmap pattern beats 8-deck Baccarat randomness: Follow Streak (48.26%), Fade Streak (52.03%), and Alternating 1-1 (51.54%) all hover around ~50% non-Tie accuracy with negative observed EV (-4.52%, 1.72%, 1.46%).
+- Probability calibration: Multi-class Brier score is 0.5808 and calibration MAE is 0.97% (Banker predicted 46.81% vs observed 47.56%).
+- Tie / Side-Bet danger confirmed: Tie Chaser achieved observed EV -15.22% and avg return -12.46%, confirming why AI strictly blocks Tie (~-14.36% house edge).
+- Risk & drawdown protection: AI Risk-Managed Banker/EV achieved avg max drawdown 5.80% and ruin rate 0.00% (median final 10145.00), compared to Naive Martingale (avg max drawdown 47.95%, ruin 16.67%, median final 13500.00).

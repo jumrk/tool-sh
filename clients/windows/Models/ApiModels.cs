@@ -4,22 +4,20 @@ using System.Text.Json.Serialization;
 namespace SlotIntel.Windows.Models;
 
 /// <summary>
-/// Canonical Vietnamese decision statuses returned by @slot-intel/core and @slot-intel/server-ui.
+/// Canonical Vietnamese Baccarat decision statuses returned by @slot-intel/core and @slot-intel/server-ui.
 /// </summary>
 public static class RecommendationStatuses
 {
-    public const string Keep = "GIỮ NGUYÊN";
-    public const string ReduceBet = "GIẢM CƯỢC";
-    public const string ConsiderIncrease = "CÂN NHẮC TĂNG";
-    public const string DoNotBuyBonus = "KHÔNG NÊN MUA BONUS";
+    public const string BetBanker = "ĐẶT NHÀ CÁI (BANKER)";
+    public const string BetPlayer = "ĐẶT NHÀ CON (PLAYER)";
+    public const string PauseObserve = "TẠM DỪNG / QUAN SÁT";
     public const string StopSession = "DỪNG PHIÊN";
 
     public static readonly IReadOnlyList<string> All = new[]
     {
-        Keep,
-        ReduceBet,
-        ConsiderIncrease,
-        DoNotBuyBonus,
+        BetBanker,
+        BetPlayer,
+        PauseObserve,
         StopSession
     };
 
@@ -59,11 +57,11 @@ public sealed record SessionCreateRequest
     [JsonPropertyName("sessionId")]
     public string? SessionId { get; init; }
 
-    [JsonPropertyName("gameId")]
-    public string GameId { get; init; } = string.Empty;
+    [JsonPropertyName("tableId")]
+    public string TableId { get; init; } = string.Empty;
 
-    [JsonPropertyName("gameName")]
-    public string GameName { get; init; } = string.Empty;
+    [JsonPropertyName("tableName")]
+    public string TableName { get; init; } = string.Empty;
 
     [JsonPropertyName("provider")]
     public string? Provider { get; init; }
@@ -74,8 +72,8 @@ public sealed record SessionCreateRequest
     [JsonPropertyName("baseBet")]
     public double BaseBet { get; init; }
 
-    [JsonPropertyName("theoreticalRtp")]
-    public double? TheoreticalRtp { get; init; }
+    [JsonPropertyName("isCommissionFree")]
+    public bool? IsCommissionFree { get; init; }
 }
 
 public sealed record VisionFrameResponse
@@ -89,8 +87,11 @@ public sealed record VisionFrameResponse
     [JsonPropertyName("sessionId")]
     public string? SessionId { get; init; }
 
+    [JsonPropertyName("table")]
+    public DetectedTableDto? Table { get; init; }
+
     [JsonPropertyName("game")]
-    public DetectedGameDto? Game { get; init; }
+    public DetectedTableDto? Game { get; init; }
 
     [JsonPropertyName("extraction")]
     public JsonElement? Extraction { get; init; }
@@ -100,10 +101,18 @@ public sealed record VisionFrameResponse
 
     [JsonPropertyName("analysis")]
     public AnalysisSnapshotDto? Analysis { get; init; }
+
+    public DetectedTableDto? EffectiveTable => Table ?? Game;
 }
 
-public sealed record DetectedGameDto
+public sealed record DetectedTableDto
 {
+    [JsonPropertyName("tableId")]
+    public string? TableId { get; init; }
+
+    [JsonPropertyName("tableName")]
+    public string? TableName { get; init; }
+
     [JsonPropertyName("gameId")]
     public string? GameId { get; init; }
 
@@ -113,11 +122,10 @@ public sealed record DetectedGameDto
     [JsonPropertyName("provider")]
     public string? Provider { get; init; }
 
-    [JsonPropertyName("layout")]
-    public string? Layout { get; init; }
-
     [JsonPropertyName("confidence")]
     public double? Confidence { get; init; }
+
+    public string? EffectiveTableName => TableName ?? GameName;
 }
 
 public sealed record SafeBetRangeDto
@@ -131,6 +139,9 @@ public sealed record SafeBetRangeDto
 
 public sealed record SimpleDecisionDto
 {
+    [JsonPropertyName("betSide")]
+    public string? BetSide { get; init; }
+
     [JsonPropertyName("betAction")]
     public string? BetAction { get; init; }
 
@@ -140,14 +151,144 @@ public sealed record SimpleDecisionDto
     [JsonPropertyName("safeBetRange")]
     public SafeBetRangeDto? SafeBetRange { get; init; }
 
-    [JsonPropertyName("buyBonusDecision")]
-    public string? BuyBonusDecision { get; init; }
-
-    [JsonPropertyName("maxSafeBuyPrice")]
-    public double? MaxSafeBuyPrice { get; init; }
+    [JsonPropertyName("evSummary")]
+    public string? EvSummary { get; init; }
 
     [JsonPropertyName("plainReason")]
     public string? PlainReason { get; init; }
+}
+
+public sealed record CurrentStreakDto
+{
+    [JsonPropertyName("side")]
+    public string? Side { get; init; }
+
+    [JsonPropertyName("length")]
+    public int Length { get; init; }
+}
+
+public sealed record RoadmapSummaryDto
+{
+    [JsonPropertyName("bankerCount")]
+    public int BankerCount { get; init; }
+
+    [JsonPropertyName("playerCount")]
+    public int PlayerCount { get; init; }
+
+    [JsonPropertyName("tieCount")]
+    public int TieCount { get; init; }
+
+    [JsonPropertyName("totalHands")]
+    public int TotalHands { get; init; }
+
+    [JsonPropertyName("beadPlate")]
+    public JsonElement? BeadPlate { get; init; }
+
+    [JsonPropertyName("bigEyeBoy")]
+    public JsonElement? BigEyeBoy { get; init; }
+
+    [JsonPropertyName("smallRoad")]
+    public JsonElement? SmallRoad { get; init; }
+
+    [JsonPropertyName("cockroachPig")]
+    public JsonElement? CockroachPig { get; init; }
+
+    [JsonPropertyName("currentStreakSide")]
+    public string? CurrentStreakSide { get; init; }
+
+    [JsonPropertyName("currentStreakLength")]
+    public int CurrentStreakLength { get; init; }
+
+    [JsonPropertyName("currentStreak")]
+    public CurrentStreakDto? CurrentStreak { get; init; }
+
+    [JsonPropertyName("chopRatePct")]
+    public double? ChopRatePct { get; init; }
+
+    [JsonPropertyName("patternNote")]
+    public string? PatternNote { get; init; }
+
+    public string? EffectiveStreakSide => CurrentStreakSide ?? CurrentStreak?.Side;
+
+    public int EffectiveStreakLength => CurrentStreakLength > 0 ? CurrentStreakLength : (CurrentStreak?.Length ?? 0);
+}
+
+public sealed record EvComparisonDto
+{
+    [JsonPropertyName("bankerEvPct")]
+    public double? BankerEvPct { get; init; }
+
+    [JsonPropertyName("playerEvPct")]
+    public double? PlayerEvPct { get; init; }
+
+    [JsonPropertyName("tieEvPct")]
+    public double? TieEvPct { get; init; }
+
+    [JsonPropertyName("tieWarning")]
+    public string? TieWarning { get; init; }
+}
+
+public sealed record NextHandForecastDto
+{
+    [JsonPropertyName("bankerProbPct")]
+    public double? BankerProbPct { get; init; }
+
+    [JsonPropertyName("playerProbPct")]
+    public double? PlayerProbPct { get; init; }
+
+    [JsonPropertyName("tieProbPct")]
+    public double? TieProbPct { get; init; }
+
+    [JsonPropertyName("mostLikelySide")]
+    public string? MostLikelySide { get; init; }
+
+    [JsonPropertyName("cardCountingActive")]
+    public bool? CardCountingActive { get; init; }
+
+    [JsonPropertyName("calibrationBrierScore")]
+    public double? CalibrationBrierScore { get; init; }
+
+    [JsonPropertyName("forecastSummary")]
+    public string? ForecastSummary { get; init; }
+
+    [JsonPropertyName("uncertaintyNote")]
+    public string? UncertaintyNote { get; init; }
+}
+
+public sealed record GeminiAdvisorDto
+{
+    [JsonPropertyName("enabled")]
+    public bool Enabled { get; init; }
+
+    [JsonPropertyName("status")]
+    public string? Status { get; init; }
+
+    [JsonPropertyName("model")]
+    public string? Model { get; init; }
+
+    [JsonPropertyName("suggestedSide")]
+    public string? SuggestedSide { get; init; }
+
+    [JsonPropertyName("confidence")]
+    public double? Confidence { get; init; }
+
+    [JsonPropertyName("patternRead")]
+    public string? PatternRead { get; init; }
+
+    [JsonPropertyName("vietnameseReason")]
+    public string? VietnameseReason { get; init; }
+
+    [JsonPropertyName("followStreak")]
+    public bool? FollowStreak { get; init; }
+
+    [JsonPropertyName("caution")]
+    public string? Caution { get; init; }
+
+    [JsonPropertyName("applied")]
+    public string? Applied { get; init; }
+
+    [JsonPropertyName("guarantee")]
+    public bool? Guarantee { get; init; }
 }
 
 public sealed record SessionAnalysisResponse
@@ -164,17 +305,23 @@ public sealed record SessionAnalysisResponse
     [JsonPropertyName("simpleDecision")]
     public SimpleDecisionDto? SimpleDecision { get; init; }
 
-    [JsonPropertyName("scatterBonus")]
-    public ScatterBonusDto? ScatterBonus { get; init; }
+    [JsonPropertyName("roadmap")]
+    public RoadmapSummaryDto? Roadmap { get; init; }
 
-    [JsonPropertyName("rtpVolatility")]
-    public RtpVolatilityDto? RtpVolatility { get; init; }
+    [JsonPropertyName("evComparison")]
+    public EvComparisonDto? EvComparison { get; init; }
+
+    [JsonPropertyName("nextHandForecast")]
+    public NextHandForecastDto? NextHandForecast { get; init; }
 
     [JsonPropertyName("risk")]
     public RiskDto? Risk { get; init; }
 
     [JsonPropertyName("riskManagement")]
     public RiskDto? RiskManagement { get; init; }
+
+    [JsonPropertyName("geminiAdvisor")]
+    public GeminiAdvisorDto? GeminiAdvisor { get; init; }
 
     [JsonPropertyName("analysis")]
     public AnalysisSnapshotDto? Analysis { get; init; }
@@ -188,9 +335,11 @@ public sealed record SessionAnalysisResponse
                 Session = Analysis.Session ?? Session,
                 Recommendation = Analysis.Recommendation ?? Recommendation,
                 SimpleDecision = Analysis.SimpleDecision ?? SimpleDecision ?? Analysis.Recommendation?.SimpleDecision ?? Recommendation?.SimpleDecision,
-                ScatterBonus = Analysis.ScatterBonus ?? ScatterBonus,
-                RtpVolatility = Analysis.RtpVolatility ?? RtpVolatility,
-                Risk = Analysis.Risk ?? Analysis.RiskManagement ?? Risk ?? RiskManagement
+                Roadmap = Analysis.Roadmap ?? Roadmap,
+                EvComparison = Analysis.EvComparison ?? EvComparison,
+                NextHandForecast = Analysis.NextHandForecast ?? NextHandForecast,
+                Risk = Analysis.Risk ?? Analysis.RiskManagement ?? Risk ?? RiskManagement,
+                GeminiAdvisor = Analysis.GeminiAdvisor ?? GeminiAdvisor
             };
         }
 
@@ -199,9 +348,11 @@ public sealed record SessionAnalysisResponse
             Session = Session,
             Recommendation = Recommendation,
             SimpleDecision = SimpleDecision ?? Recommendation?.SimpleDecision,
-            ScatterBonus = ScatterBonus,
-            RtpVolatility = RtpVolatility,
-            Risk = Risk ?? RiskManagement
+            Roadmap = Roadmap,
+            EvComparison = EvComparison,
+            NextHandForecast = NextHandForecast,
+            Risk = Risk ?? RiskManagement,
+            GeminiAdvisor = GeminiAdvisor
         };
     }
 }
@@ -217,17 +368,23 @@ public sealed record AnalysisSnapshotDto
     [JsonPropertyName("simpleDecision")]
     public SimpleDecisionDto? SimpleDecision { get; init; }
 
-    [JsonPropertyName("scatterBonus")]
-    public ScatterBonusDto? ScatterBonus { get; init; }
+    [JsonPropertyName("roadmap")]
+    public RoadmapSummaryDto? Roadmap { get; init; }
 
-    [JsonPropertyName("rtpVolatility")]
-    public RtpVolatilityDto? RtpVolatility { get; init; }
+    [JsonPropertyName("evComparison")]
+    public EvComparisonDto? EvComparison { get; init; }
+
+    [JsonPropertyName("nextHandForecast")]
+    public NextHandForecastDto? NextHandForecast { get; init; }
 
     [JsonPropertyName("risk")]
     public RiskDto? Risk { get; init; }
 
     [JsonPropertyName("riskManagement")]
     public RiskDto? RiskManagement { get; init; }
+
+    [JsonPropertyName("geminiAdvisor")]
+    public GeminiAdvisorDto? GeminiAdvisor { get; init; }
 
     public RiskDto? EffectiveRisk => Risk ?? RiskManagement;
 
@@ -239,23 +396,38 @@ public sealed record SessionInfoDto
     [JsonPropertyName("sessionId")]
     public string? SessionId { get; init; }
 
+    [JsonPropertyName("tableId")]
+    public string? TableId { get; init; }
+
+    [JsonPropertyName("tableName")]
+    public string? TableName { get; init; }
+
+    [JsonPropertyName("shoeId")]
+    public string? ShoeId { get; init; }
+
     [JsonPropertyName("gameId")]
     public string? GameId { get; init; }
 
     [JsonPropertyName("gameName")]
     public string? GameName { get; init; }
 
+    [JsonPropertyName("totalHands")]
+    public int? TotalHands { get; init; }
+
+    [JsonPropertyName("handCount")]
+    public int? HandCount { get; init; }
+
     [JsonPropertyName("totalSpins")]
     public int? TotalSpins { get; init; }
-
-    [JsonPropertyName("spinCount")]
-    public int? SpinCount { get; init; }
 
     [JsonPropertyName("currentBankroll")]
     public double? CurrentBankroll { get; init; }
 
     [JsonPropertyName("initialBankroll")]
     public double? InitialBankroll { get; init; }
+
+    public string? EffectiveTableName => TableName ?? GameName;
+    public int EffectiveHandCount => TotalHands ?? HandCount ?? TotalSpins ?? 0;
 }
 
 public sealed record RecommendationDto
@@ -264,7 +436,7 @@ public sealed record RecommendationDto
     public string? PredictionId { get; init; }
 
     [JsonPropertyName("status")]
-    public string Status { get; init; } = RecommendationStatuses.Keep;
+    public string Status { get; init; } = RecommendationStatuses.PauseObserve;
 
     [JsonPropertyName("currentBet")]
     public double? CurrentBet { get; init; }
@@ -299,9 +471,6 @@ public sealed record RecommendationDto
     [JsonPropertyName("simpleDecision")]
     public SimpleDecisionDto? SimpleDecision { get; init; }
 
-    /// <summary>
-    /// Handles both epoch-ms numbers emitted by @slot-intel/core and ISO-8601 strings.
-    /// </summary>
     [JsonPropertyName("timestamp")]
     public JsonElement? Timestamp { get; init; }
 
@@ -309,16 +478,9 @@ public sealed record RecommendationDto
     {
         get
         {
-            if (Timestamp is { ValueKind: JsonValueKind.String } s)
-            {
-                return s.GetString();
-            }
-
+            if (Timestamp is { ValueKind: JsonValueKind.String } s) return s.GetString();
             if (Timestamp is { ValueKind: JsonValueKind.Number } n && n.TryGetInt64(out var ms))
-            {
                 return DateTimeOffset.FromUnixTimeMilliseconds(ms).ToString("O");
-            }
-
             return null;
         }
     }
@@ -327,22 +489,13 @@ public sealed record RecommendationDto
     {
         get
         {
-            if (!string.IsNullOrWhiteSpace(ExpectedRiskSummary))
-            {
-                return ExpectedRiskSummary;
-            }
-
-            if (ExpectedRisk is { ValueKind: JsonValueKind.String } s)
-            {
-                return s.GetString();
-            }
-
+            if (!string.IsNullOrWhiteSpace(ExpectedRiskSummary)) return ExpectedRiskSummary;
+            if (ExpectedRisk is { ValueKind: JsonValueKind.String } s) return s.GetString();
             if (ExpectedRisk is { ValueKind: JsonValueKind.Object } obj &&
                 obj.TryGetProperty("riskLevel", out var lvl))
             {
                 return $"Mức rủi ro: {lvl.GetString()}";
             }
-
             return null;
         }
     }
@@ -351,159 +504,12 @@ public sealed record RecommendationDto
     {
         get
         {
-            if (DataAdequacy is { ValueKind: JsonValueKind.String } s)
-            {
-                return s.GetString();
-            }
-
+            if (DataAdequacy is { ValueKind: JsonValueKind.String } s) return s.GetString();
             if (DataAdequacy is { ValueKind: JsonValueKind.Object } obj)
             {
-                if (obj.TryGetProperty("label", out var label))
-                {
-                    return label.GetString();
-                }
-
-                if (obj.TryGetProperty("level", out var level))
-                {
-                    return level.GetString();
-                }
+                if (obj.TryGetProperty("label", out var label)) return label.GetString();
+                if (obj.TryGetProperty("level", out var level)) return level.GetString();
             }
-
-            return null;
-        }
-    }
-}
-
-public sealed record ScatterHypothesisDto
-{
-    [JsonPropertyName("verdict")]
-    public string? Verdict { get; init; }
-
-    [JsonPropertyName("conclusion")]
-    public string? Conclusion { get; init; }
-
-    [JsonPropertyName("pValue")]
-    public double? PValue { get; init; }
-
-    [JsonPropertyName("statisticallySignificant")]
-    public bool? StatisticallySignificant { get; init; }
-}
-
-public sealed record ScatterBonusDto
-{
-    [JsonPropertyName("scatterCount")]
-    public int? ScatterCount { get; init; }
-
-    [JsonPropertyName("totalScatters")]
-    public int? TotalScatters { get; init; }
-
-    [JsonPropertyName("spinsSinceLastScatter")]
-    public int? SpinsSinceLastScatter { get; init; }
-
-    [JsonPropertyName("scattersPerSpin")]
-    public double? ScattersPerSpin { get; init; }
-
-    [JsonPropertyName("historicalFrequency")]
-    public double? HistoricalFrequency { get; init; }
-
-    /// <summary>
-    /// Handles both { last20, last50, last100 } objects from @slot-intel/core and scalar numbers.
-    /// </summary>
-    [JsonPropertyName("windowedFrequency")]
-    public JsonElement? WindowedFrequency { get; init; }
-
-    [JsonPropertyName("freeSpinTriggers")]
-    public int? FreeSpinTriggers { get; init; }
-
-    [JsonPropertyName("hypothesisVerdict")]
-    public string? HypothesisVerdict { get; init; }
-
-    [JsonPropertyName("verdict")]
-    public string? Verdict { get; init; }
-
-    [JsonPropertyName("hypothesisTest")]
-    public ScatterHypothesisDto? HypothesisTest { get; init; }
-
-    [JsonPropertyName("scatterReadyHypothesis")]
-    public ScatterHypothesisDto? ScatterReadyHypothesis { get; init; }
-
-    [JsonPropertyName("pValue")]
-    public double? PValue { get; init; }
-
-    [JsonPropertyName("hasStatisticalEvidence")]
-    public bool? HasStatisticalEvidence { get; init; }
-
-    public int EffectiveScatterCount => ScatterCount ?? TotalScatters ?? 0;
-
-    public string EffectiveVerdict =>
-        !string.IsNullOrWhiteSpace(HypothesisVerdict)
-            ? HypothesisVerdict!
-            : (!string.IsNullOrWhiteSpace(HypothesisTest?.Verdict)
-                ? HypothesisTest!.Verdict!
-                : (!string.IsNullOrWhiteSpace(ScatterReadyHypothesis?.Verdict)
-                    ? ScatterReadyHypothesis!.Verdict!
-                    : (!string.IsNullOrWhiteSpace(Verdict)
-                        ? Verdict!
-                        : "Chưa đủ bằng chứng thống kê — RNG độc lập giữa các vòng.")));
-}
-
-public sealed record RtpVolatilityDto
-{
-    [JsonPropertyName("observedRtp")]
-    public double? ObservedRtp { get; init; }
-
-    [JsonPropertyName("observedRtpPct")]
-    public double? ObservedRtpPct { get; init; }
-
-    [JsonPropertyName("theoreticalRtp")]
-    public double? TheoreticalRtp { get; init; }
-
-    [JsonPropertyName("theoreticalRtpPct")]
-    public double? TheoreticalRtpPct { get; init; }
-
-    [JsonPropertyName("standardError")]
-    public double? StandardError { get; init; }
-
-    [JsonPropertyName("sampleAdequacy")]
-    public JsonElement? SampleAdequacy { get; init; }
-
-    [JsonPropertyName("hitRate")]
-    public double? HitRate { get; init; }
-
-    [JsonPropertyName("maxDrawdown")]
-    public double? MaxDrawdown { get; init; }
-
-    [JsonPropertyName("riskOfRuin")]
-    public double? RiskOfRuin { get; init; }
-
-    public double? EffectiveObservedRtpPercent =>
-        ObservedRtpPct ?? (ObservedRtp is { } r ? (r <= 2.0 ? r * 100.0 : r) : null);
-
-    public double? EffectiveTheoreticalRtpPercent =>
-        TheoreticalRtpPct ?? (TheoreticalRtp is { } t ? (t <= 2.0 ? t * 100.0 : t) : null);
-
-    public string? EffectiveSampleAdequacyText
-    {
-        get
-        {
-            if (SampleAdequacy is { ValueKind: JsonValueKind.String } s)
-            {
-                return s.GetString();
-            }
-
-            if (SampleAdequacy is { ValueKind: JsonValueKind.Object } obj)
-            {
-                if (obj.TryGetProperty("label", out var label))
-                {
-                    return label.GetString();
-                }
-
-                if (obj.TryGetProperty("level", out var level))
-                {
-                    return level.GetString();
-                }
-            }
-
             return null;
         }
     }

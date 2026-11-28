@@ -4,46 +4,56 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import {
-  collectMultiSessionDataset,
-  evaluateOutOfSample,
+  collectMultiShoeDataset,
+  evaluateBaccaratOutOfSample,
   writeValidationReports
 } from '../src/index.js';
 
-test('evaluateOutOfSample enforces pre-outcome logging, game isolation, and produces verifiable metrics', async () => {
-  const dataset = await collectMultiSessionDataset({
-    calibrationSessionsPerGame: 2,
-    evaluationSessionsPerGame: 3,
-    spinsPerCalibrationSession: 60,
-    spinsPerEvaluationSession: 80
+test('evaluateBaccaratOutOfSample enforces pre-outcome logging, table isolation, and compares all 7 strategies', async () => {
+  const dataset = await collectMultiShoeDataset({
+    calibrationShoesPerTable: 1,
+    evaluationShoesPerTable: 2
   });
 
-  const report = evaluateOutOfSample(dataset);
+  const report = evaluateBaccaratOutOfSample(dataset);
 
   assert.equal(report.invariants.preOutcomeLoggingVerified, true);
   assert.equal(report.invariants.disjointSplitsVerified, true);
-  assert.equal(report.invariants.gameIsolationVerified, true);
+  assert.equal(report.invariants.tableIsolationVerified, true);
+  assert.equal(report.invariants.tieNeverRecommended, true);
 
-  assert.equal(report.perGame.length, 3);
-  assert.ok(report.aggregate.totalEvaluationSpins > 0);
-  assert.equal(report.aggregate.totalPredictionsLogged, report.aggregate.totalEvaluationSpins);
+  assert.equal(report.perTable.length, 3);
+  assert.ok(report.aggregate.totalEvaluationHands > 300);
+  assert.equal(report.aggregate.totalPredictionsLogged, report.aggregate.totalEvaluationHands);
+  assert.equal(report.aggregate.patternFallacyRejectionRate, 1);
 
-  assert.ok(report.aggregate.scatterBrierScore >= 0 && report.aggregate.scatterBrierScore <= 1);
-  assert.ok(report.aggregate.hitBrierScore >= 0 && report.aggregate.hitBrierScore <= 1);
-  assert.ok(report.aggregate.calibrationMae >= 0 && report.aggregate.calibrationMae <= 1);
-  assert.equal(report.aggregate.scatterFallacyRejectionRate, 1);
+  const requiredStrategies = [
+    'AI Risk-Managed Banker/EV',
+    'Follow Big Road Streak (Theo bệt)',
+    'Fade Streak (Bẻ cầu)',
+    'Alternating 1-1 (Nhảy 1-1)',
+    'Naive Martingale',
+    'Tie / Side-Bet Chaser',
+    'Random Strategy'
+  ];
+  for (const name of requiredStrategies) {
+    assert.ok(report.aggregate.strategies[name], `Missing strategy ${name}`);
+  }
 
-  assert.ok(report.aggregate.strategies['AI Risk-Managed']);
-  assert.ok(report.aggregate.strategies['Flat Bet']);
-  assert.ok(report.aggregate.strategies['Naive Martingale']);
-  assert.ok(report.aggregate.strategies['Random Strategy']);
+  // Tie chaser must demonstrate worse observed EV than Banker/EV
+  assert.ok(
+    report.aggregate.strategies['Tie / Side-Bet Chaser'].observedEvPct <
+      report.aggregate.strategies['AI Risk-Managed Banker/EV'].observedEvPct
+  );
 
-  const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'slot-backtest-rep-'));
+  const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'baccarat-backtest-rep-'));
   const { jsonPath, mdPath } = await writeValidationReports(report, tmpDir);
   const parsed = JSON.parse(await fs.readFile(jsonPath, 'utf8'));
   const md = await fs.readFile(mdPath, 'utf8');
 
   assert.equal(parsed.aggregate.totalPredictionsLogged, report.aggregate.totalPredictionsLogged);
-  assert.match(md, /Slot-Intel Out-of-Sample Backtest & Validation Report/);
+  assert.match(md, /Baccarat-Intel Out-of-Sample 8-Deck Backtest & Validation Report/);
+  assert.match(md, /Follow Big Road Streak/);
   assert.match(md, /Naive Martingale/);
 
   await fs.rm(tmpDir, { recursive: true, force: true });

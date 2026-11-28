@@ -1,4 +1,4 @@
-export * from './session-collector.js';
+export * from './shoe-simulator.js';
 export * from './strategies.js';
 export * from './evaluator.js';
 export * from './reporter.js';

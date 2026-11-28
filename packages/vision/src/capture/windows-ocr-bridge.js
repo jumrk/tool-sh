@@ -13,11 +13,9 @@ const EXCLUDED_TITLE_PATTERNS = [
 ];
 
 const GAME_KEYWORD_WEIGHTS = [
-  { pattern: /đường\s*mạt\s*chược|duong\s*mat\s*chuoc|mahjong\s*ways/i, weight: 60 },
-  { pattern: /gates\s*of\s*olympus|pp-gates/i, weight: 60 },
-  { pattern: /super\s*ace/i, weight: 60 },
-  { pattern: /\b(shbet|navigation|nổ\s*hũ|no\s*hu|casino|slot)\b/i, weight: 45 },
-  { pattern: /\b(pg\s*soft|pg|jili|pragmatic|pp)\b/i, weight: 30 },
+  { pattern: /\b(baccarat|speed\s*baccarat|sexy\s*baccarat|no\s*commission|super\s*6|punto\s*banco)\b/i, weight: 65 },
+  { pattern: /\b(evolution|sexy|wm\s*casino|dg\s*casino|sa\s*gaming|pragmatic|pp\s*live)\b/i, weight: 45 },
+  { pattern: /\b(shbet|navigation|live\s*casino|casino)\b/i, weight: 35 },
   { pattern: /\b(chrome|edge|microsoft\s*edge|firefox|brave|opera|cốc\s*cốc|coccoc)\b/i, weight: 20 },
 ];
 

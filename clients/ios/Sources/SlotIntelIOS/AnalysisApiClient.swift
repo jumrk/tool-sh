@@ -78,7 +78,7 @@ public actor AnalysisApiClient {
             return full.resolvedSnapshot()
         }
         if let direct = try? decoder.decode(AnalysisSnapshot.self, from: data),
-           direct.recommendation != nil || direct.scatterBonus != nil || direct.rtpVolatility != nil {
+           direct.recommendation != nil || direct.roadmap != nil || direct.nextHandForecast != nil || direct.geminiAdvisor != nil {
             return direct
         }
         return nil
