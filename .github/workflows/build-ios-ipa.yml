@@ -9,7 +9,7 @@ on:
 
 jobs:
   build-ipa:
-    name: Build SlotIntel-unsigned.ipa (macOS)
+    name: Build SlotIntel Unsigned IPAs (macOS)
     runs-on: macos-latest
 
     steps:
@@ -42,18 +42,25 @@ jobs:
             CODE_SIGN_IDENTITY="" \
             clean build
 
-      - name: Package SlotIntel-unsigned.ipa
+      - name: Package Sideloadly and ReplayKit unsigned IPAs
         working-directory: clients/ios
         run: |
-          rm -rf ipa_stage SlotIntel-unsigned.ipa
+          rm -rf ipa_stage ipa_stage_full SlotIntel-unsigned.ipa SlotIntel-with-ReplayKit-unsigned.ipa
+
           mkdir -p ipa_stage/Payload
           cp -R build/Build/Products/Release-iphoneos/SlotIntel.app ipa_stage/Payload/
-          cd ipa_stage
-          zip -qry ../SlotIntel-unsigned.ipa Payload
+          rm -rf ipa_stage/Payload/SlotIntel.app/PlugIns
+          (cd ipa_stage && zip -qry ../SlotIntel-unsigned.ipa Payload)
 
-      - name: Upload unsigned IPA artifact
+          mkdir -p ipa_stage_full/Payload
+          cp -R build/Build/Products/Release-iphoneos/SlotIntel.app ipa_stage_full/Payload/
+          (cd ipa_stage_full && zip -qry ../SlotIntel-with-ReplayKit-unsigned.ipa Payload)
+
+      - name: Upload unsigned IPA artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: SlotIntel-unsigned-ipa
-          path: clients/ios/SlotIntel-unsigned.ipa
+          name: SlotIntel-unsigned-ipas
+          path: |
+            clients/ios/SlotIntel-unsigned.ipa
+            clients/ios/SlotIntel-with-ReplayKit-unsigned.ipa
           if-no-files-found: error

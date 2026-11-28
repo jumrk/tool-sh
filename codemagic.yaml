@@ -32,15 +32,24 @@ workflows:
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
             clean build
-      - name: Package SlotIntel-unsigned.ipa
+      - name: Package Sideloadly & ReplayKit unsigned IPAs
         script: |
           set -e
           cd clients/ios
-          rm -rf ipa_stage SlotIntel-unsigned.ipa
+          rm -rf ipa_stage ipa_stage_full SlotIntel-unsigned.ipa SlotIntel-with-ReplayKit-unsigned.ipa
+
+          # 1) Sideloadly-safe IPA (without PlugIns/.appex to prevent IXErrorDomain Code=17)
           mkdir -p ipa_stage/Payload
           cp -R build/Build/Products/Release-iphoneos/SlotIntel.app ipa_stage/Payload/
-          cd ipa_stage
-          zip -qry ../SlotIntel-unsigned.ipa Payload
-          ls -lh ../SlotIntel-unsigned.ipa
+          rm -rf ipa_stage/Payload/SlotIntel.app/PlugIns
+          (cd ipa_stage && zip -qry ../SlotIntel-unsigned.ipa Payload)
+
+          # 2) Full IPA with ReplayKit Broadcast Extension (for AltStore / Xcode)
+          mkdir -p ipa_stage_full/Payload
+          cp -R build/Build/Products/Release-iphoneos/SlotIntel.app ipa_stage_full/Payload/
+          (cd ipa_stage_full && zip -qry ../SlotIntel-with-ReplayKit-unsigned.ipa Payload)
+
+          ls -lh SlotIntel-unsigned.ipa SlotIntel-with-ReplayKit-unsigned.ipa
     artifacts:
       - clients/ios/SlotIntel-unsigned.ipa
+      - clients/ios/SlotIntel-with-ReplayKit-unsigned.ipa

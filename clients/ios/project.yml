@@ -1,6 +1,7 @@
 name: SlotIntelIOS
 options:
   bundleIdPrefix: com.slotintel
+  developmentLanguage: en
   deploymentTarget:
     iOS: "16.0"
   xcodeVersion: "15.0"
@@ -22,6 +23,7 @@ targets:
       path: SlotIntel.entitlements
     settings:
       base:
+        DEVELOPMENT_LANGUAGE: en
         PRODUCT_BUNDLE_IDENTIFIER: com.slotintel.ios
         PRODUCT_NAME: SlotIntel
         SWIFT_VERSION: "5.9"
@@ -46,6 +48,7 @@ targets:
       path: BroadcastExtension/SlotIntelBroadcast.entitlements
     settings:
       base:
+        DEVELOPMENT_LANGUAGE: en
         PRODUCT_BUNDLE_IDENTIFIER: com.slotintel.ios.broadcast
         PRODUCT_NAME: SlotIntelBroadcastExtension
         SWIFT_VERSION: "5.9"

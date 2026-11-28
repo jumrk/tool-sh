@@ -9,7 +9,7 @@ struct BroadcastPickerRepresentable: UIViewRepresentable {
     let preferredExtension: String
 
     func makeUIView(context: Context) -> RPSystemBroadcastPickerView {
-        let picker = RPSystemBroadcastPickerView(frame: CGRect(x: 0, y: 0, width: 56, height: 56))
+        let picker = RPSystemBroadcastPickerView(frame: CGRect(x: 0, y: 0, width: 52, height: 52))
         picker.preferredExtension = preferredExtension
         picker.showsMicrophoneButton = false
         for subview in picker.subviews {
@@ -26,34 +26,35 @@ struct BroadcastPickerRepresentable: UIViewRepresentable {
 }
 
 struct RootContentView: View {
-    @State private var analysisMode: AnalysisMode = AppGroupStore.loadAnalysisMode()
-    @State private var serverUrlInput: String = AppGroupStore.loadServerURLString()
-    @State private var selectedGameHint: String = AppGroupStore.loadGameHint() ?? ""
-    @State private var connectionStatus: String = "Chưa kiểm tra kết nối"
-    @State private var isConnected: Bool = false
-    @State private var broadcastStatus: String = AppGroupStore.loadBroadcastStatus()
-    @State private var snapshot: AnalysisSnapshot = AppGroupStore.loadLatestSnapshot() ?? AnalysisSnapshot()
+    @StateObject private var sharedState = SharedObserverState()
     @State private var sseTask: Task<Void, Never>?
 
     private let refreshTimer = Timer.publish(every: 1.0, on: .main, in: .common).autoconnect()
 
+    private var hasReplayKitExtension: Bool {
+        guard let plugInsURL = Bundle.main.builtInPlugInsURL else { return false }
+        let extURL = plugInsURL.appendingPathComponent("SlotIntelBroadcastExtension.appex")
+        return FileManager.default.fileExists(atPath: extURL.path)
+    }
+
     var body: some View {
-        NavigationView {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    modeSection
-                    replayKitPickerSection
-                    DashboardOverlayView(
-                        snapshot: snapshot,
-                        isStreaming: analysisMode == .standalone || isConnected
-                    )
+        TabView {
+            WebGameObserverView(sharedState: sharedState)
+                .tabItem {
+                    Label("Web Game + AI", systemImage: "safari")
                 }
-                .padding(16)
-            }
-            .background(Color(red: 0.04, green: 0.06, blue: 0.10).ignoresSafeArea())
-            .navigationTitle("SlotIntel iPhone")
-            .navigationBarTitleDisplayMode(.inline)
+
+            analysisTab
+                .tabItem {
+                    Label("Phân tích AI", systemImage: "chart.bar.xaxis")
+                }
+
+            settingsTab
+                .tabItem {
+                    Label("Cài đặt", systemImage: "gearshape")
+                }
         }
+        .preferredColorScheme(.dark)
         .onAppear {
             syncModeLifecycle()
         }
@@ -61,11 +62,74 @@ struct RootContentView: View {
             sseTask?.cancel()
         }
         .onReceive(refreshTimer) { _ in
-            if let cached = AppGroupStore.loadLatestSnapshot() {
-                snapshot = cached
+            if hasReplayKitExtension {
+                sharedState.reloadFromStore()
             }
-            broadcastStatus = AppGroupStore.loadBroadcastStatus()
         }
+    }
+
+    private var analysisTab: some View {
+        NavigationView {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    quickStatusBanner
+                    if hasReplayKitExtension {
+                        replayKitPickerSection
+                    }
+                    DashboardOverlayView(
+                        snapshot: sharedState.snapshot,
+                        isStreaming: sharedState.analysisMode == .standalone || sharedState.isConnected
+                    )
+                }
+                .padding(16)
+            }
+            .background(Color(red: 0.04, green: 0.06, blue: 0.10).ignoresSafeArea())
+            .navigationTitle("Phân tích AI")
+            .navigationBarTitleDisplayMode(.inline)
+        }
+    }
+
+    private var settingsTab: some View {
+        NavigationView {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    modeSection
+                    if hasReplayKitExtension {
+                        replayKitPickerSection
+                    } else {
+                        sideloadlyInfoCard
+                    }
+                }
+                .padding(16)
+            }
+            .background(Color(red: 0.04, green: 0.06, blue: 0.10).ignoresSafeArea())
+            .navigationTitle("Cài đặt")
+            .navigationBarTitleDisplayMode(.inline)
+        }
+    }
+
+    private var quickStatusBanner: some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(sharedState.analysisMode.displayTitle)
+                    .font(.caption.weight(.bold))
+                    .foregroundColor(.green)
+                Text(hasReplayKitExtension
+                     ? "Hỗ trợ cả Web Game trong app & ReplayKit toàn màn hình."
+                     : "Đang chạy bản Sideloadly (đọc trực tiếp từ tab Web Game + AI).")
+                    .font(.caption2)
+                    .foregroundColor(.white.opacity(0.72))
+            }
+            Spacer()
+            Button("Phiên mới") {
+                sharedState.resetSession()
+            }
+            .buttonStyle(.bordered)
+            .tint(.orange)
+        }
+        .padding(12)
+        .background(Color(red: 0.09, green: 0.12, blue: 0.18))
+        .cornerRadius(12)
     }
 
     private var modeSection: some View {
@@ -74,31 +138,30 @@ struct RootContentView: View {
                 .font(.caption.weight(.bold))
                 .foregroundColor(.gray)
 
-            Picker("Chế độ phân tích", selection: $analysisMode) {
-                Text("Trên iPhone (Offline)").tag(AnalysisMode.standalone)
-                Text("Qua PC / Server").tag(AnalysisMode.remoteServer)
+            Picker("Chế độ phân tích", selection: $sharedState.analysisMode) {
+                ForEach(AnalysisMode.allCases, id: \.self) { mode in
+                    Text(mode.displayTitle).tag(mode)
+                }
             }
             .pickerStyle(.segmented)
-            .onChange(of: analysisMode) { newMode in
+            .onChange(of: sharedState.analysisMode) { newMode in
                 AppGroupStore.saveAnalysisMode(newMode)
                 syncModeLifecycle()
             }
 
-            if analysisMode == .standalone {
+            if sharedState.analysisMode == .standalone {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Chạy hoàn toàn trên iPhone (Offline)")
                             .font(.subheadline.weight(.semibold))
                             .foregroundColor(.green)
-                        Text("Không cần mở PC hay kết nối mạng. ReplayKit + Vision OCR phân tích trực tiếp tại máy.")
+                        Text("Không cần mở PC hay kết nối mạng. Apple Vision OCR & Symbol Vision phân tích trực tiếp tại máy.")
                             .font(.caption2)
                             .foregroundColor(.white.opacity(0.75))
                     }
                     Spacer()
                     Button("Phiên mới") {
-                        AppGroupStore.resetStandaloneSession()
-                        snapshot = AnalysisSnapshot()
-                        broadcastStatus = AppGroupStore.loadBroadcastStatus()
+                        sharedState.resetSession()
                     }
                     .buttonStyle(.bordered)
                     .tint(.orange)
@@ -106,7 +169,7 @@ struct RootContentView: View {
             } else {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 8) {
-                        TextField("http://172.20.10.3:3456", text: $serverUrlInput)
+                        TextField("http://172.20.10.3:3456", text: $sharedState.serverUrlInput)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
                             .keyboardType(.URL)
@@ -116,7 +179,7 @@ struct RootContentView: View {
                             .cornerRadius(8)
 
                         Button("Kiểm tra") {
-                            AppGroupStore.saveServerURL(serverUrlInput)
+                            AppGroupStore.saveServerURL(sharedState.serverUrlInput)
                             Task { await checkServerHealth() }
                             startLiveSync()
                         }
@@ -125,23 +188,27 @@ struct RootContentView: View {
 
                     HStack {
                         Circle()
-                            .fill(isConnected ? Color.green : Color.orange)
+                            .fill(sharedState.isConnected ? Color.green : Color.orange)
                             .frame(width: 8, height: 8)
-                        Text(connectionStatus)
+                        Text(sharedState.connectionStatus)
                             .font(.caption)
                             .foregroundColor(.white.opacity(0.85))
                     }
                 }
             }
 
-            Picker("Game gợi ý", selection: $selectedGameHint) {
-                Text("Tự động nhận diện").tag("")
+            Picker("Game gợi ý", selection: $sharedState.selectedGameHint) {
+                Text("Tự động nhận diện (13+ game)").tag("")
                 Text("Đường Mạt Chược 2 (PG)").tag("PG-MahjongWays2")
+                Text("Đường Mạt Chược 1 (PG)").tag("PG-MahjongWays1")
                 Text("Gates of Olympus (PP)").tag("PP-Gates")
+                Text("Sweet Bonanza (PP)").tag("PP-SweetBonanza")
                 Text("Super Ace (JILI)").tag("JILI-SuperAce")
+                Text("Fortune Tiger (PG)").tag("PG-FortuneTiger")
+                Text("Kho Báu Aztec (PG)").tag("PG-TreasuresOfAztec")
             }
             .pickerStyle(.menu)
-            .onChange(of: selectedGameHint) { newValue in
+            .onChange(of: sharedState.selectedGameHint) { newValue in
                 AppGroupStore.saveGameHint(newValue.isEmpty ? nil : newValue)
             }
         }
@@ -158,13 +225,13 @@ struct RootContentView: View {
                 .clipShape(Circle())
 
             VStack(alignment: .leading, spacing: 3) {
-                Text("1 chạm: Bắt đầu đọc màn hình iPhone")
+                Text("ReplayKit: Đọc màn hình ngoài app")
                     .font(.subheadline.weight(.bold))
                     .foregroundColor(.white)
-                Text("Nhấn nút xanh bên trái → chọn \"SlotIntel Broadcast\" → Bắt đầu truyền phát. Khi bạn mở game trên iPhone, hệ thống tự đọc và cập nhật.")
+                Text("Nhấn nút xanh → chọn \"SlotIntel Broadcast\" → Bắt đầu truyền phát. Khi mở Safari hoặc app khác, hệ thống tự đọc OCR.")
                     .font(.caption2)
                     .foregroundColor(.white.opacity(0.75))
-                Text("Trạng thái: \(broadcastStatus)")
+                Text("Trạng thái: \(sharedState.broadcastStatus)")
                     .font(.caption2.weight(.semibold))
                     .foregroundColor(.cyan)
             }
@@ -174,57 +241,71 @@ struct RootContentView: View {
         .cornerRadius(12)
     }
 
+    private var sideloadlyInfoCard: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Chế độ Sideloadly (Không cần ReplayKit Extension)")
+                .font(.subheadline.weight(.bold))
+                .foregroundColor(.cyan)
+            Text("Bản SlotIntel-unsigned.ipa được đóng gói không kèm appex để cài mượt qua Sideloadly. Hãy chơi trực tiếp tại tab \"Web Game + AI\" — ứng dụng tự chụp khung hình & phân tích OCR + hình ảnh ngay bên trong app.")
+                .font(.caption)
+                .foregroundColor(.white.opacity(0.8))
+        }
+        .padding(12)
+        .background(Color(red: 0.09, green: 0.12, blue: 0.18))
+        .cornerRadius(12)
+    }
+
     private func syncModeLifecycle() {
-        if analysisMode == .standalone {
+        if sharedState.analysisMode == .standalone {
             sseTask?.cancel()
             sseTask = nil
-            isConnected = true
+            sharedState.isConnected = true
         } else {
             startLiveSync()
         }
     }
 
     private func checkServerHealth() async {
-        guard let base = URL(string: serverUrlInput.trimmingCharacters(in: .whitespacesAndNewlines)) else {
-            connectionStatus = "URL không hợp lệ"
-            isConnected = false
+        guard let base = URL(string: sharedState.serverUrlInput.trimmingCharacters(in: .whitespacesAndNewlines)) else {
+            sharedState.connectionStatus = "URL không hợp lệ"
+            sharedState.isConnected = false
             return
         }
         do {
             let (_, response) = try await URLSession.shared.data(from: base.appendingPathComponent("api/health"))
             if let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) {
-                isConnected = true
-                connectionStatus = "Đã kết nối \(base.absoluteString)"
+                sharedState.isConnected = true
+                sharedState.connectionStatus = "Đã kết nối \(base.absoluteString)"
             } else {
-                isConnected = false
-                connectionStatus = "Server phản hồi lỗi"
+                sharedState.isConnected = false
+                sharedState.connectionStatus = "Server phản hồi lỗi"
             }
         } catch {
-            isConnected = false
-            connectionStatus = "Không kết nối được Server: \(error.localizedDescription)"
+            sharedState.isConnected = false
+            sharedState.connectionStatus = "Không kết nối được Server: \(error.localizedDescription)"
         }
     }
 
     private func startLiveSync() {
         sseTask?.cancel()
-        AppGroupStore.saveServerURL(serverUrlInput)
+        AppGroupStore.saveServerURL(sharedState.serverUrlInput)
         let url = AppGroupStore.loadServerURL()
         sseTask = Task {
             await checkServerHealth()
             let client = AnalysisApiClient(baseURL: url)
-            while !Task.isCancelled && AppGroupStore.loadAnalysisMode() == .remoteServer {
+            while !Task.isCancelled && sharedState.analysisMode == .remoteServer {
                 do {
                     try await client.streamEvents(sessionId: AppGroupStore.loadSessionId()) { incoming in
                         await MainActor.run {
-                            snapshot = incoming
-                            isConnected = true
+                            sharedState.snapshot = incoming
+                            sharedState.isConnected = true
                             AppGroupStore.saveLatestSnapshot(incoming)
                         }
                     }
                 } catch {
                     if Task.isCancelled { break }
                     await MainActor.run {
-                        isConnected = false
+                        sharedState.isConnected = false
                     }
                     try? await Task.sleep(nanoseconds: 2_000_000_000)
                 }

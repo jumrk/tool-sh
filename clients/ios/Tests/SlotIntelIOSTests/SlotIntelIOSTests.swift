@@ -224,6 +224,15 @@ final class SlotIntelIOSTests: XCTestCase {
         XCTAssertGreaterThan(grid2?.motionDelta ?? 0, 0.08)
     }
 
+    func testVisionOcrAnalyzerDownsamplesCGImageAndReturnsSummary() async throws {
+        let largeImg = makeSyntheticReelImage(width: 1200, height: 800, shiftColors: false)
+        let visionAnalyzer = VisionOcrAnalyzer(maxDimension: 480)
+        let summary = try await visionAnalyzer.analyzeCGImage(largeImg)
+        XCTAssertLessThanOrEqual(summary.width, 480)
+        XCTAssertLessThanOrEqual(summary.height, 480)
+        XCTAssertNotNil(summary.cgImage)
+    }
+
     private func makeSyntheticReelImage(width: Int, height: Int, shiftColors: Bool) -> CGImage {
         let colorSpace = CGColorSpaceCreateDeviceRGB()
         let bitmapInfo = CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue

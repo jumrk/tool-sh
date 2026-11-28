@@ -53,8 +53,8 @@ public struct OcrExtractionSummary: @unchecked Sendable {
     #endif
 }
 
-/// Downsamples ReplayKit video buffers within Apple's 50 MB Broadcast Extension memory limit
-/// and extracts structured OCR lines via VNRecognizeTextRequest plus the downsampled CGImage for symbol analysis.
+/// Downsamples video/snapshot images within memory budgets and extracts structured OCR lines
+/// via Apple's VNRecognizeTextRequest plus the downsampled CGImage for symbol vision analysis.
 public final class VisionOcrAnalyzer: @unchecked Sendable {
     public let maxDimension: CGFloat
 
@@ -82,6 +82,31 @@ public final class VisionOcrAnalyzer: @unchecked Sendable {
         let y = max(0, Int((topNormalized * Double(imageHeight)).rounded()))
         return (x, y, w, h)
     }
+
+    #if canImport(CoreGraphics)
+    public func analyzeCGImage(_ cgImage: CGImage) async throws -> OcrExtractionSummary {
+        var workingImage = cgImage
+        #if canImport(CoreImage)
+        let longestSide = CGFloat(max(cgImage.width, cgImage.height))
+        if longestSide > maxDimension {
+            let source = CIImage(cgImage: cgImage)
+            let downsampled = downsample(image: source, maxDimension: maxDimension)
+            if let resized = ciContext.createCGImage(downsampled, from: downsampled.extent) {
+                workingImage = resized
+            }
+        }
+        #endif
+
+        let (ocrLines, confidence) = try await recognizeText(in: workingImage)
+        return OcrExtractionSummary(
+            ocrLines: ocrLines,
+            meanConfidence: confidence,
+            width: workingImage.width,
+            height: workingImage.height,
+            cgImage: workingImage
+        )
+    }
+    #endif
 
     #if canImport(CoreImage) && canImport(CoreMedia)
     public func analyzeVideoSampleBuffer(_ sampleBuffer: CMSampleBuffer) async throws -> OcrExtractionSummary? {
@@ -120,7 +145,9 @@ public final class VisionOcrAnalyzer: @unchecked Sendable {
         filter.setValue(1.0, forKey: kCIInputAspectRatioKey)
         return filter.outputImage ?? image
     }
+    #endif
 
+    #if canImport(CoreGraphics)
     private func recognizeText(in cgImage: CGImage) async throws -> ([OcrLinePayload], Double) {
         #if canImport(Vision)
         let imgWidth = cgImage.width
@@ -162,7 +189,12 @@ public final class VisionOcrAnalyzer: @unchecked Sendable {
             }
 
             request.recognitionLevel = .accurate
-            request.recognitionLanguages = ["vi-VN", "en-US"]
+            if let supported = try? request.supportedRecognitionLanguages() {
+                let preferred = ["vi-VN", "en-US"].filter { supported.contains($0) }
+                if !preferred.isEmpty {
+                    request.recognitionLanguages = preferred
+                }
+            }
             request.usesLanguageCorrection = false
 
             let handler = VNImageRequestHandler(cgImage: cgImage, options: [:])
